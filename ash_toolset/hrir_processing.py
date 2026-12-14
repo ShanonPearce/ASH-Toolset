@@ -18,8 +18,6 @@ import scipy as sp
 import dearpygui.dearpygui as dpg
 import logging
 import json
-import matplotlib.pyplot as plt
-
               
 logger = logging.getLogger(__name__)
 log_info=1
@@ -763,24 +761,8 @@ def adjust_ctf_based_on_directions(
     # --- Smooth (linear domain) ---
     adj_mag_sm = hf.smooth_gaussian_octave(data=adj_mag, n_fft=n_fft, fraction=12)
 
-    # --- Optional plotting ---
-    if plot:
-        freq_axis = np.linspace(0, CN.FS / 2, n_rfft)
-        f_min, f_max = 20, 20000
-        freq_mask = (freq_axis >= f_min) & (freq_axis <= f_max)
-
-        plt.figure(figsize=(8, 4))
-        plt.semilogx(freq_axis[freq_mask], all_ctf_db[freq_mask], label="Reference CTF (all)")
-        plt.semilogx(freq_axis[freq_mask], sel_ctf_db[freq_mask], label="Uneven CTF (selected)")
-        plt.semilogx(freq_axis[freq_mask], adj_ctf_db[freq_mask], label="Adjustment (dB)")
-        plt.semilogx(freq_axis[freq_mask], hf.mag2db(adj_mag_sm[freq_mask]), label="Adjustment (smoothed)")
-        plt.xlabel("Frequency (Hz)")
-        plt.ylabel("Magnitude (dB)")
-        plt.title("CTF Adjustment Filter (Log-Domain)")
-        plt.grid(True, which="both", ls="--")
-        plt.legend()
-        plt.tight_layout()
-        plt.show()
+    # NOTE: A Matplotlib CTF adjustment filter visualiser was previously generated
+    # here for development-time debugging. It has been removed as of 14/12/2026.
 
     return adj_mag_sm
 
@@ -834,7 +816,7 @@ def sofa_normalise_source_positions(sofa_dict, gui_logger=None):
         pos_units = "degree"
 
         hf.log_with_timestamp(
-            "Converted SOFA SourcePosition from cartesian → spherical (degrees)",
+            "Converted SOFA SourcePosition from cartesian > spherical (degrees)",
             gui_logger
         )
 
@@ -849,7 +831,7 @@ def sofa_normalise_source_positions(sofa_dict, gui_logger=None):
         pos_units = "degree"
 
         hf.log_with_timestamp(
-            "Converted SOFA SourcePosition from radians → degrees",
+            "Converted SOFA SourcePosition from radians > degrees",
             gui_logger
         )
 

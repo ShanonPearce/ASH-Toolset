@@ -219,7 +219,7 @@ def load_settings(defaults=None, preset_name=None, version=None,
                     for old_key, new_key in legacy_mapping.items():
                         if new_key == key and config.has_option('DEFAULT', old_key):
                             loaded_values[key] = hf.safe_get(config, old_key, value_type, default_value)
-                            hf.log_with_timestamp(f"Loaded legacy key '{old_key}' → '{key}'", logz)
+                            hf.log_with_timestamp(f"Loaded legacy key '{old_key}' > '{key}'", logz)
                             break
             except Exception as e:
                 hf.log_with_timestamp(f"Failed to load key '{key}' from {settings_file}: {e}", logz)
@@ -308,7 +308,7 @@ def migrate_settings():
         if os.path.exists(CN.SETTINGS_FILE_OLD):
             new_dir = os.path.dirname(CN.SETTINGS_FILE_NEW)
             os.makedirs(new_dir, exist_ok=True)
-            logging.info(f"[INFO] Migrating settings from old to new path: {CN.SETTINGS_FILE_OLD} → {CN.SETTINGS_FILE_NEW}")
+            logging.info(f"[INFO] Migrating settings from old to new path: {CN.SETTINGS_FILE_OLD} > {CN.SETTINGS_FILE_NEW}")
             shutil.copy2(CN.SETTINGS_FILE_OLD, CN.SETTINGS_FILE_NEW)
 
             # If copy successful, delete old settings file
@@ -3549,7 +3549,7 @@ def e_apo_toggle_hpcf_custom(activate=False, aquire_config=True):
                 )
 
         else:
-            hf.log_with_timestamp("Config file missing → treat as outdated", log_type=0)
+            hf.log_with_timestamp("Config file missing > treat as outdated", log_type=0)
 
         # ---------------------------
         # DETERMINE WHETHER CONFIG IS OUTDATED
@@ -5805,7 +5805,7 @@ def rename_selected_preset_callback(sender, app_data):
 
         # --- 5. Rename the file ---
         os.rename(old_path, new_path)
-        hf.log_with_timestamp(f"Preset renamed: '{preset_name}' → '{new_preset_name}'", logz)
+        hf.log_with_timestamp(f"Preset renamed: '{preset_name}' > '{new_preset_name}'", logz)
 
         # --- 6. Refresh preset list in GUI ---
         refresh_preset_list()

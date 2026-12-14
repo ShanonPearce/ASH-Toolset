@@ -6,7 +6,6 @@ Created on Sun Aug  6 14:02:51 2023
 """
 
 import numpy as np
-import matplotlib.pyplot as plt
 import scipy.signal as sps
 import soundfile as sf
 from scipy.signal import butter
@@ -74,10 +73,13 @@ def plot_data(
     plot_dest=0,  # kept for compatibility, ignored
 ):
     """
-    Matplotlib-only plotting helper for debugging.
+    Plotting helper function.
 
     This function previously supported DearPyGui plotting via plot_dest.
     plot_dest is now ignored but retained for backward compatibility.
+
+    NOTE: The Matplotlib plotting block that previously followed the
+    normalisation step has been removed as of 14/12/2026.
     """
 
     # -----------------------------
@@ -108,35 +110,10 @@ def plot_data(
             ]
         )
 
-    # -----------------------------
-    # Matplotlib plotting
-    # -----------------------------
-    plt.figure()
-    plt.plot(freq_array, mag_response_log, label="FR")
-    plt.xlabel("Frequency (Hz)")
-    plt.ylabel("Magnitude (dB)")
-    plt.xscale("log")
-    plt.grid(True, which="both", linestyle="--", alpha=0.5)
+    # NOTE: A Matplotlib plotting block previously followed here for
+    # development-time debugging. It has been removed as of 14/12/2026.
 
-    if x_lim_adjust:
-        plt.xlim(x_lim_a, x_lim_b)
-    else:
-        plt.xlim(20, 20000)
-
-    if y_lim_adjust:
-        plt.ylim(y_lim_a, y_lim_b)
-
-    plt.title(title_name)
-    plt.tight_layout()
-
-    if save_plot == 1:
-        out_file_name = f"{title_name}.png"
-        out_file_path = pjoin(plot_path, out_file_name)
-        plt.savefig(out_file_path, dpi=150)
-
-    plt.show()
-
-     
+         
 
     
 def _resolve_plot_tags(plot_dest):
@@ -487,11 +464,16 @@ def _plot_decay_dpg(
     dpg.bind_item_theme(full_series_id, full_theme)
 
     # ---------------- Slice colours ----------------
-    cmap = plt.get_cmap('viridis')
-    colors = [
-        tuple(int(c * 255) for c in cmap((n_slices - 1 - i) / n_slices)[:3])
-        for i in range(n_slices)
-    ]
+    # NOTE: These colours were previously derived from a Matplotlib 'viridis'
+    # colormap (plt.get_cmap). The Matplotlib dependency has been removed as of
+    # 14/12/2026; an equivalent colour ramp is now generated via colorsys/HSV.
+    colors = []
+    for i in range(n_slices):
+        # Generate a color using HSV colorspace as fallback
+        import colorsys
+        hue = (n_slices - 1 - i) / n_slices * 240  # Blue to red range
+        r, g, b = colorsys.hsv_to_rgb(hue / 360.0, 0.8, 0.8)
+        colors.append((int(r * 255), int(g * 255), int(b * 255)))
 
     # ---------------- Decay slices ----------------
     for i, t in enumerate(times):
@@ -816,16 +798,9 @@ def biased_spherical_coordinate_sampler(azim_src_set, elev_src_set, num_samples,
             f"DEBUG: Volatile seed used: {effective_seed}"
         )
 
-    if plot_distribution:
-        plt.figure(figsize=(10, 5))
-        plt.hist(selected_azimuths, bins=np.arange(0, 370, 10), edgecolor='black', alpha=0.7)
-        plt.xlabel("Azimuth (degrees)")
-        plt.ylabel("Frequency")
-        plt.title(f"Azimuth Distribution (Spread={azimuth_spread}, Seed={effective_seed})")
-        plt.xticks(np.arange(0, 361, 45))
-        plt.grid(axis='y', linestyle='--', alpha=0.7)
-        plt.show()
-  
+    # NOTE: A Matplotlib azimuth distribution histogram was previously shown here
+    # when plot_distribution was enabled. It has been removed as of 14/12/2026.
+
     return selected_azimuths, selected_elevations
 
 def octave_smooth(freqs, values, fraction=1/3):
@@ -908,7 +883,7 @@ def calc_group_delay_from_ir(
         y = np.pad(y, (0, pad_len), mode="constant")
         if verbose:
             log_with_timestamp(
-                f"Zero-padding IR: {ir_len} → {len(y)} samples"
+                f"Zero-padding IR: {ir_len} -> {len(y)} samples"
             )
 
     padded_len = len(y)
@@ -1268,19 +1243,8 @@ def plot_average_measurements(file_path: str):
     # Compute average across measurements (rows)
     average = np.mean(matrix, axis=0)
 
-    # Plot the result
-    plt.figure(figsize=(10, 4))
-    plt.plot(average, label="Average Measurement")
-    plt.title("Average of All Measurements")
-    plt.xlabel("Sample Index")
-    plt.ylabel("Amplitude")
-    plt.grid(True)
-    plt.legend()
-    plt.tight_layout()
-    plt.show()
-
-
-
+    # NOTE: A Matplotlib plot of the average measurement was previously shown
+    # here for development-time debugging. It has been removed as of 14/12/2026.
 
 
 
@@ -1813,45 +1777,9 @@ def expand_measurements(
         log_with_timestamp(f"Exception in expansion: {e}", gui_logger)
         status = 1
 
-    # ---------------------- Plot the queued IRs ----------------------
-    if plot:
-        while not plot_queue.empty():
-            data = plot_queue.get()
-            fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(11, 8))
-            plt.subplots_adjust(hspace=0.4)
-    
-            # --- Subplot 1: Frequency Domain ---
-            ax1.semilogx(data["freqs"], data["ref_db"], label='Reference (dB)', linestyle='--', color='black', alpha=0.7)
-            ax1.semilogx(data["freqs"], data["shifted_db"], label='Shifted IR (dB)', color='tab:blue')
-            ax1.semilogx(data["freqs"], data["comp_db"], label='Comp Filter (dB)', color='tab:red')
-            ax1.axhline(0.0, linestyle='--', color='gray', linewidth=0.8)
-            ax1.set_xlim(20, fs/2)
-            ax1.set_ylim(-20, 20)
-            ax1.set_title(f'Spectral Analysis: IR #{data["idx"]}')
-            ax1.set_ylabel('Magnitude (dB)')
-            ax1.grid(True, which='both', alpha=0.3)
-            ax1.legend(loc='upper right', fontsize='small')
-    
-            # --- Subplot 2: Time Domain (Zoomed on Peak) ---
-            time_axis = np.arange(len(data["time_orig"])) / fs * 1000 # in ms
-            
-            # Calculate a nice zoom window around the original peak
-            peak_sample = np.argmax(np.abs(data["time_orig"]))
-            start_ms = max(0, (peak_sample - 100) / fs * 1000)
-            end_ms = min(len(data["time_orig"]) / fs * 1000, (peak_sample + 1000) / fs * 1000)
-    
-            ax2.plot(time_axis, data["time_orig"], label='Original', color='black', alpha=0.5)
-            ax2.plot(time_axis, data["time_shifted"], label='Shifted + Aligned', color='tab:orange', linestyle='--')
-            
-            ax2.set_xlim(start_ms, end_ms) # Zoom into the first few milliseconds
-            ax2.set_title(f'Time Domain Alignment (Zoomed View)')
-            ax2.set_xlabel('Time (ms)')
-            ax2.set_ylabel('Amplitude')
-            ax2.grid(True, alpha=0.3)
-            ax2.legend(loc='upper right', fontsize='small')
-    
-            plt.show()
-            plt.close()
+    # NOTE: A Matplotlib spectral/time-domain alignment plot (served via a
+    # plot_queue) was previously shown here for development-time debugging.
+    # It has been removed as of 14/12/2026.
 
     return output, status
 
@@ -2034,24 +1962,9 @@ def equalize_brirs_parametric(
     # --- 5. Application via FFT Convolution ---
     flat_data = brir_dataset.reshape(-1, n_samples)
     output = signal.fftconvolve(flat_data, eq_ir[None, :], mode='full', axes=1)[:, :truncate_len]
-    
-    if plot:
-        plt.figure(figsize=(10, 5))
-        # High-res curve for plotting
-        w_full = 2 * np.pi * fft_freqs / fs
-        z1_f, z2_f = np.exp(-1j * w_full), np.exp(-2j * w_full)
-        full_resp_db = np.zeros_like(fft_freqs)
-        for f0, gain, Q in opt:
-            A = 10**(gain/40); w0 = 2*np.pi*f0/fs; alpha = np.sin(w0)/(2*Q); cos_w0 = np.cos(w0)
-            b0, b1, b2 = 1+alpha*A, -2*cos_w0, 1-alpha*A
-            a0, a1, a2 = 1+alpha/A, -2*cos_w0, 1-alpha/A
-            h = (b0 + b1*z1_f + b2*z2_f) / (a0 + a1*z1_f + a2*z2_f)
-            full_resp_db += 20 * np.log10(np.abs(h) + 1e-12)
-        
-        plt.semilogx(fft_freqs, diff_db, 'r--', label='Target (Override)' if diff_db_override is not None else 'Target')
-        plt.semilogx(fft_freqs, full_resp_db, 'k', linewidth=1.5, label='Fitted Parametric EQ')
-        plt.grid(True, which='both', alpha=0.3); plt.legend(); plt.xlim(20, 20000); plt.ylim(-25, 25)
-        plt.ylabel('Magnitude (dB)'); plt.xlabel('Frequency (Hz)'); plt.show()
+
+    # NOTE: A Matplotlib parametric EQ fitting plot was previously shown here
+    # for development-time debugging. It has been removed as of 14/12/2026.
 
     return output.reshape(orig_shape[:-1] + (truncate_len,))
 
@@ -2210,25 +2123,9 @@ def equalize_low_freqs_db(
         log_with_timestamp(f"Exception in equalization: {e}", gui_logger)
         status = 1
 
-    # ------------------------------------------------------------
-    # Step 5: Plot queued results
-    # ------------------------------------------------------------
-    if plot:
-        while not plot_queue.empty():
-            i, freqs, avg_db_plot, target_db_plot, diff_db_plot = plot_queue.get()
-            plt.figure(figsize=(10,5))
-            plt.semilogx(freqs, avg_db_plot, label="Avg Magnitude (dB)")
-            plt.semilogx(freqs, target_db_plot, label="Target Flattened (dB)")
-            plt.semilogx(freqs, diff_db_plot, label="Difference (dB)")
-            plt.axhline(0, color='gray', linestyle='--', linewidth=0.8)
-            plt.xlabel("Frequency (Hz)")
-            plt.ylabel("Magnitude (dB)")
-            plt.title(f"Low-Frequency EQ IR #{i}")
-            plt.legend()
-            plt.grid(True, which='both', linestyle='--', linewidth=0.5)
-            plt.xlim(20, fs/2)
-            plt.show()
-            plt.close()
+    # NOTE: A Matplotlib low-frequency EQ IR plot (served via a plot_queue) was
+    # previously shown here for development-time debugging.
+    # It has been removed as of 14/12/2026.
 
     return output, status
 
@@ -2860,14 +2757,14 @@ def wav_needs_update(path, samplerate, bit_depth, gui_logger=None):
 
     # File does not exist
     if not p.is_file():
-        log_with_timestamp(f"WAV missing → will write: {p.name}", gui_logger)
+        log_with_timestamp(f"WAV missing > will write: {p.name}", gui_logger)
         return True
 
     # Try reading metadata
     try:
         info = sf.info(str(p))
     except Exception:
-        log_with_timestamp(f"WAV unreadable → rewriting: {p.name}", gui_logger)
+        log_with_timestamp(f"WAV unreadable > rewriting: {p.name}", gui_logger)
         return True
 
     # Check sample rate
@@ -4076,7 +3973,7 @@ def download_file(url, save_location, gui_logger=None, overwrite=True):
         # ---- URL cleanup (only if needed) ----
         cleaned_url = clean_url_if_needed(url)
         if cleaned_url != url:
-            log_with_timestamp(f"Cleaned URL for download:\n{url}\n→ {cleaned_url}",gui_logger)
+            log_with_timestamp(f"Cleaned URL for download:\n{url}\n> {cleaned_url}",gui_logger)
         url = cleaned_url
         
         session = requests.Session()
@@ -4430,45 +4327,6 @@ def exponential_moving_average(x, alpha):
         ema[i] = alpha * x[i] + (1 - alpha) * ema[i - 1]
     return ema
 
-def plot_sample_value_distribution(data: np.ndarray, bins: int = 100):
-    """
-    Plot the distribution of sample values across all measurements in a 2D array.
-    Highlights the mean and ±1 standard deviation.
-
-    Parameters:
-        data (np.ndarray): 2D array with shape (measurements, samples)
-        bins (int): Number of histogram bins
-
-    Returns:
-        None (displays the plot)
-    """
-    if data.ndim != 2:
-        raise ValueError("Input must be a 2D NumPy array (measurements x samples)")
-
-    # Flatten the data to a 1D array
-    flattened = data.flatten()
-    mean = np.mean(flattened)
-    std = np.std(flattened)
-
-    # Plot histogram
-    plt.figure(figsize=(10, 4))
-    counts, bin_edges, _ = plt.hist(flattened, bins=bins, density=True, color='skyblue',
-                                    edgecolor='black', alpha=0.9, label='Histogram')
-
-    # Overlay mean and standard deviation lines
-    plt.axvline(mean, color='red', linestyle='--', linewidth=2, label=f'Mean = {mean:.3f}')
-    plt.axvline(mean - std, color='orange', linestyle='--', linewidth=1.5, label=f'±1 Std = {std:.3f}')
-    plt.axvline(mean + std, color='orange', linestyle='--', linewidth=1.5)
-
-    # Formatting
-    plt.title("Distribution of Sample Values")
-    plt.xlabel("Sample Value")
-    plt.ylabel("Density")
-    plt.legend()
-    plt.grid(True)
-    plt.tight_layout()
-    plt.show()
-    
 def remove_leading_singletons(arr):
     """
     Removes leading singleton dimensions from a NumPy array.

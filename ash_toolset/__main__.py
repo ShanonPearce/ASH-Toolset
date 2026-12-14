@@ -50,7 +50,9 @@ def main():
     )
     
     logging.info('Started')
-    logging.getLogger('matplotlib').setLevel(logging.WARNING)
+    # NOTE: The Matplotlib logging configuration
+    # (logging.getLogger('matplotlib').setLevel(...)) was removed as of 14/12/2026
+    # along with the rest of the application's Matplotlib plotting functionality.
     logging.getLogger('numba').setLevel(logging.WARNING)
 
     

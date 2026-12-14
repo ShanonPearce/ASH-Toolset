@@ -802,7 +802,7 @@ def dataset_all_brirs_found(primary_path, brir_set, brir_meta_dict, channel_conf
             # Count mismatch = immediate fail
             if brirs_found < expected_brirs:
                 hf.log_with_timestamp(
-                    f"[BRIR Check] Found {brirs_found}/{expected_brirs} required BRIR files → FAIL",
+                    f"[BRIR Check] Found {brirs_found}/{expected_brirs} required BRIR files > FAIL",
                     log_type=0
                 )
                 return False
@@ -824,12 +824,12 @@ def dataset_all_brirs_found(primary_path, brir_set, brir_meta_dict, channel_conf
                     if timestamp_mismatches:
                         for fname, ts in timestamp_mismatches:
                             hf.log_with_timestamp(
-                                f"[BRIR Timestamp] File '{fname}' is older ({ts}) than run timestamp ({run_ts}) → MISMATCH",
+                                f"[BRIR Timestamp] File '{fname}' is older ({ts}) than run timestamp ({run_ts}) > MISMATCH",
                                 log_type=0
                             )
 
                         hf.log_with_timestamp(
-                            f"[BRIR Timestamp] {len(timestamp_mismatches)} file(s) failed timestamp freshness check → FAIL",
+                            f"[BRIR Timestamp] {len(timestamp_mismatches)} file(s) failed timestamp freshness check > FAIL",
                             log_type=0
                         )
                         return False
@@ -839,7 +839,7 @@ def dataset_all_brirs_found(primary_path, brir_set, brir_meta_dict, channel_conf
 
             # If we reached here: all files exist + timestamps match
             hf.log_with_timestamp(
-                f"[BRIR Check] All {expected_brirs} files found and fresh for set '{brir_set}' → OK",
+                f"[BRIR Check] All {expected_brirs} files found and fresh for set '{brir_set}' > OK",
                 log_type=0
             )
             all_brirs_found = True

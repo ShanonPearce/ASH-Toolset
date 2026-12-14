@@ -26,7 +26,6 @@ from typing import Any, Dict, Optional, Tuple, List, Callable
 from scipy.io.matlab import mat_struct
 import json
 from datetime import datetime
-import matplotlib.pyplot as plt
 import tempfile
 
 logger = logging.getLogger(__name__)
@@ -956,18 +955,10 @@ def prepare_air_dataset(
                 mean_mag_db = np.mean(mags_db, axis=0)
                 # Frequency axis
                 freqs = np.fft.rfftfreq(len(x), d=1.0 / samp_freq_ash)
-                # Plot
-                plt.figure(figsize=(9, 4))
-                plt.semilogx(freqs, mean_mag_db, label="Mean AIR magnitude (dB)")
-                plt.xlabel("Frequency (Hz)")
-                plt.ylabel("Magnitude (dB)")
-                plt.title("Mean AIR Frequency Response (rFFT)")
-                plt.grid(True, which="both", ls="--", alpha=0.4)
-                plt.xlim(20, samp_freq_ash / 2)
-                plt.legend()
-                plt.tight_layout()
-                plt.show()
-                hf.log_with_timestamp("Plotted mean AIR frequency response (debug)", gui_logger)
+
+                # NOTE: A Matplotlib plot of the mean AIR frequency response was
+                # previously generated here for development-time debugging.
+                # It has been removed as of 14/12/2026.
 
             except Exception as e:
                 print(f"[DEBUG] Mean AIR spectrum plot failed: {e}")
@@ -2336,15 +2327,13 @@ def align_ir_static_window(
     if idx == 0 or not np.any(air_data[idx]):
         return
     
-    # Convert plot_indices to a set for O(1) lookup performance
-    plot_set = set(plot_indices) if plot_indices is not None else set()
-
     fade_samples = 30
     crop_length = 4000
     win_len = min(lookahead_samples, crop_length)
 
-    # 1. Capture the "Original" state before any processing for the plot
-    original_raw = air_data[idx, :crop_length].copy()
+    # NOTE: The "Original" state capture (original_raw) and plot_set/plot_indices
+    # handling were previously used to build a Matplotlib time-alignment visualiser.
+    # That development-time plot has been removed as of 14/12/2026.
 
     # 2. Reference (mean of previous) & Target (Current)
     prior = np.mean(air_data[:idx, :crop_length], axis=0)
@@ -2407,32 +2396,10 @@ def align_ir_static_window(
         print(f"[Align] IR {idx}: shift={best_shift}, score={best_score:.4f}")
 
     # 8. Plotting
-    if plot and idx in plot_set:
-        original_lp = hf.apply_sos_filter(original_raw, lp_sos, filtfilt=CN.FILTFILT_TDALIGN_AIR)
-        aligned_lp = hf.apply_sos_filter(air_data[idx, :crop_length], lp_sos, filtfilt=CN.FILTFILT_TDALIGN_AIR)
-        
-        plt.figure(figsize=(12, 5))
-        
-        # Adjust normalization to ignore start_sample as well
-        def norm(v): 
-            view = v[start_sample:win_len]
-            return v / (np.max(np.abs(view)) + 1e-12)
+    # NOTE: A Matplotlib time-alignment visualiser was previously generated here
+    # for development-time debugging. It has been removed as of 14/12/2026,
+    # along with the calculations that existed only to feed that plot.
 
-        plt.plot(norm(prior_lp), label="Reference (Mean)", color='black', alpha=0.4, linestyle='--')
-        plt.plot(norm(original_lp), label="Original (Unaligned)", color='red', alpha=0.5)
-        plt.plot(norm(aligned_lp), label=f"Aligned (Shift: {best_shift})", color='green', alpha=0.9, linewidth=1.5)
-        
-        plt.axvline(x=start_sample, color='orange', linestyle='--', label='Search Window Start', alpha=0.6)
-        plt.axvline(x=win_len, color='blue', linestyle=':', label='Search Window End', alpha=0.5)
-        
-        plt.title(f"Time-Alignment Visualizer: IR {idx} (Static Window: {start_sample} to {win_len})")
-        plt.xlabel("Samples")
-        plt.ylabel("Normalized Amplitude")
-        plt.legend(loc='upper right')
-        plt.grid(True, which='both', linestyle='--', alpha=0.3)
-        plt.tight_layout()
-        plt.show()     
-        
 def align_ir_2d(
     idx, air_data, data_pad_zeros,
     t_shift_interval, min_t_shift, max_t_shift, num_intervals, order,

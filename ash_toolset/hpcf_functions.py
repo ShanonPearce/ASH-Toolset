@@ -1109,7 +1109,7 @@ def hpcf_to_plot(
     :param sample: string, name of sample to plot
     :param primary_path: string, path to save plots to if save_to_file == 1
     :param save_to_file: int, 1 = save plot to a file
-    :param plot_dest: int, 0 = matplotlib, 1 = DPG (series 1), 2 = DPG (series 2)
+    :param plot_dest: int, 1 = DPG (series 1), 2 = DPG (series 2)
     :param brand: optional string, filter by brand/source
     :param gui_logger: optional GUI logger reference
     :param view: string, type of plot ("Magnitude Response", "Impulse Response", "Group Delay", "Decay")
@@ -2690,7 +2690,7 @@ def fix_cross_brand_duplicate_headphones(db_path, apply_fix=True):
 
         print(f"Headphone: {headphone}")
         print(f"  Brand counts: {dict(brand_counts)}")
-        print(f"  → Selected canonical brand: '{canonical_brand}'\n")
+        print(f"  Selected canonical brand: '{canonical_brand}'\n")
 
         # Apply fix
         for row_id, brand in rows:
@@ -2701,9 +2701,9 @@ def fix_cross_brand_duplicate_headphones(db_path, apply_fix=True):
                         SET brand = ?
                         WHERE id = ?
                     """, (canonical_brand, row_id))
-                    print(f"    [FIXED] Row {row_id}: '{brand}' → '{canonical_brand}'")
+                    print(f"    [FIXED] Row {row_id}: '{brand}' > '{canonical_brand}'")
                 else:
-                    print(f"    [DRY-RUN] Row {row_id}: '{brand}' → '{canonical_brand}'")
+                    print(f"    [DRY-RUN] Row {row_id}: '{brand}' > '{canonical_brand}'")
 
         print()
 
@@ -2823,7 +2823,7 @@ def autocorrect_case_only_brands(db_path, dry_run=False):
     print("[WARNING] Case-only brand corrections detected:\n")
 
     for old, new, count in corrections:
-        print(f"  '{old}'  →  '{new}'   ({count} rows)")
+        print(f"  '{old}'  >  '{new}'   ({count} rows)")
 
     if dry_run:
         print("\n[DRY RUN] No changes were written to the database.")
@@ -2907,7 +2907,7 @@ def fix_duplicate_samples(db_path, dry_run=False):
             new_sample = sample_label_from_id(new_sample_id)
 
             print(
-                f"[FIX] {brand} | {headphone} | row_id={row_id} → "
+                f"[FIX] {brand} | {headphone} | row_id={row_id} > "
                 f"{new_sample} (sample_id={new_sample_id})"
             )
 

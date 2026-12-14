@@ -4,7 +4,6 @@ dearpygui_extend==0.1.5
 h5py==3.11.0
 librosa==0.10.2.post1
 mat73==0.63
-matplotlib==3.7.0
 noisereduce==3.0.2
 numpy==2.3.4
 pandas==2.2.3
