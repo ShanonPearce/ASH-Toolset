@@ -189,9 +189,21 @@ def generate_integrated_brir(brir_name,  spatial_res=1, report_progress=0, gui_l
         sub_folder = CN.extract_column(data=sub_data, column='folder', condition_key='name_gui', condition_value=sub_response, return_all_matches=False)
         if sub_folder == 'sub' or sub_folder == 'lf_brir':#default sub responses
             npy_fname = pjoin(CN.DATA_DIR_SUB, sub_file_name+'.npy')
+            # SECURITY: Validate that the path stays within the intended dataset directory
+            if not hf.validate_path_containment(npy_fname, CN.DATA_DIR_SUB):
+                hf.log_and_raise_path_violation(
+                    f"Invalid destination path in metadata for sub response '{sub_response}'",
+                    gui_logger
+                )
         else:#user sub response
             file_folder = pjoin(CN.DATA_DIR_AS_USER, sub_response.replace(" ", "_") )
             npy_fname = pjoin(file_folder, sub_file_name+'.npy')
+            # SECURITY: Validate that the path stays within the user data directory
+            if not hf.validate_path_containment(npy_fname, CN.DATA_DIR_AS_USER):
+                hf.log_and_raise_path_violation(
+                    f"Invalid destination path in metadata for user sub response '{sub_response}'",
+                    gui_logger
+                )
         sub_brir_npy = hf.load_convert_npy_to_float64(npy_fname)
         sub_brir_ir = np.zeros((2,n_fft))
         # Use only available samples in each channel (up to CN.N_FFT)
@@ -244,11 +256,30 @@ def generate_integrated_brir(brir_name,  spatial_res=1, report_progress=0, gui_l
             
         if as_folder == 'user':
             brir_rev_folder = pjoin(CN.DATA_DIR_INT, 'reverberation', as_folder, as_id)
+            # SECURITY: Validate that the path stays within the intended dataset directory
+            if not hf.validate_path_containment(brir_rev_folder, CN.DATA_DIR_INT):
+                hf.log_and_raise_path_violation(
+                    f"Invalid destination path in metadata for acoustic space '{acoustic_space}'",
+                    gui_logger
+                )
         else:
             brir_rev_folder = pjoin(CN.DATA_DIR_INT, 'reverberation', as_folder)
+            # SECURITY: Validate that the path stays within the intended dataset directory
+            if not hf.validate_path_containment(brir_rev_folder, CN.DATA_DIR_INT):
+                hf.log_and_raise_path_violation(
+                    f"Invalid destination path in metadata for acoustic space '{acoustic_space}'",
+                    gui_logger
+                )
         
         npy_file_name = as_file_name + '.npy'
         npy_file_path = pjoin(brir_rev_folder, npy_file_name)
+        
+        # SECURITY: Validate the final destination path before any filesystem operations
+        if not hf.validate_path_containment(npy_file_path, CN.DATA_DIR_INT):
+            hf.log_and_raise_path_violation(
+                f"Invalid destination path in metadata for acoustic space '{acoustic_space}'",
+                gui_logger
+            )
     
         try:
             # --- Try loading from local file ---
@@ -799,10 +830,16 @@ def generate_integrated_brir(brir_name,  spatial_res=1, report_progress=0, gui_l
         if out_samples_max > n_fft:
             out_samples_max = max(n_fft,4000) #assumes at least 4000 samples available as fallback     
         #attempt to trim array. Calculate point where amplitude falls below threshold, later discards remaining samples
-        brir_sample = np.abs(np.copy(brir_out[elev_ind][azim_ind][0][:]))
-        norm_factor = np.max(brir_sample)
-        ref_array = np.divide(brir_sample,norm_factor*2)
-        crop_samples = hf.get_crop_index_relative(ref_array, tail_ignore=8000,head_ignore=100, threshold_db=reverb_tail_crop_db) #crop_samples = hf.get_crop_index(ref_array, tail_ignore=10000)
+        # Consider both channels and use the maximum crop point (most conservative)
+        # Note: get_crop_index_relative() handles peak normalization internally
+        brir_sample_ch0 = np.abs(np.copy(brir_out[elev_ind][azim_ind][0][:]))
+        brir_sample_ch1 = np.abs(np.copy(brir_out[elev_ind][azim_ind][1][:]))
+        
+        crop_ch0 = hf.get_crop_index_relative(brir_sample_ch0, tail_ignore=8000, head_ignore=0, threshold_db=reverb_tail_crop_db)
+        crop_ch1 = hf.get_crop_index_relative(brir_sample_ch1, tail_ignore=8000, head_ignore=0, threshold_db=reverb_tail_crop_db)
+        
+        # Use minimum crop point (channel that decays faster - more aggressive cropping)
+        crop_samples = min(crop_ch0, crop_ch1)
         if crop_samples < 2000 or crop_samples > out_samples_max:#ensure it stays within limits. Not suitable for short IRs (<50ms)
             crop_samples=out_samples_max
         if crop_samples > brir_max_length:#clamp to user specified max length

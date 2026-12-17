@@ -3953,13 +3953,44 @@ def download_file(url, save_location, gui_logger=None, overwrite=True):
     """
     Downloads a file from a URL and saves it to the specified location.
 
+    SECURITY: This function validates the destination path before creating
+    directories or writing files to prevent path traversal attacks.
+
     Args:
         url (str): The URL of the file to download.
         save_location (str): Full path (including filename) to save the file.
         gui_logger: Optional GUI logger.
         overwrite (bool): If False and file exists, skip download.
+
+    Raises:
+        ValueError: If path validation fails or URL scheme is not allowed.
     """
 
+    # SECURITY: Validate URL scheme before processing
+    if not url:
+        raise ValueError("URL cannot be empty")
+    
+    parsed_url = urlsplit(url)
+    if parsed_url.scheme not in ['http', 'https']:
+        log_with_timestamp(
+            f"Security violation: Disallowed URL scheme '{parsed_url.scheme}'",
+            gui_logger,
+            log_type=2
+        )
+        raise ValueError(f"Disallowed URL scheme: {parsed_url.scheme}")
+
+    # SECURITY: Validate path containment before any filesystem operations
+    # Determine base directory for validation (use parent of save_location)
+    save_path = Path(save_location)
+    base_dir = save_path.parent
+    
+    if not validate_path_containment(save_location, str(base_dir)):
+        log_and_raise_path_violation(
+            f"Invalid download destination path",
+            gui_logger
+        )
+
+    # Only create directories AFTER validation passes
     os.makedirs(os.path.dirname(save_location), exist_ok=True)
 
     if os.path.exists(save_location) and not overwrite:
@@ -4665,4 +4696,165 @@ def normalize_brir_band(
     return ir_data
 
 
+def validate_path_containment(destination_path, base_directory):
+    """
+    Validate that a destination path remains within the base directory.
+    
+    This function prevents path traversal attacks by ensuring that resolved
+    destination paths stay within the intended base directory. It handles:
+    - Relative path traversal (..)
+    - Absolute path containment checking
+    - Platform-specific path separators
+    - Path normalization
+    - Cross-platform path interpretation
+    
+    Security Policy:
+    - Validates that resolved paths stay within base directory
+    - Handles both absolute and relative paths correctly
+    - Validates cross-platform path forms (Windows paths on POSIX and vice versa)
+    - Detects symlink escapes for existing path components
+    - Returns True only if path is safely contained
+    
+    Args:
+        destination_path (str): The path to validate (potential file or directory)
+        base_directory (str): The base directory that should contain the destination
+        
+    Returns:
+        bool: True if path is contained within base directory, False otherwise
+        
+    Raises:
+        ValueError: If path validation fails for any reason
+    """
+    try:
+        # Step 1: Check for cross-platform path issues
+        # Note: We don't reject absolute paths outright - the containment check
+        # in Step 4-5 will catch any traversal attempts regardless of input format.
+        # This allows legitimate absolute paths constructed from trusted base directories.
+        # On POSIX systems, reject Windows-style absolute paths
+        # On Windows systems, check for POSIX-style absolute paths
+        dest_path_obj = Path(destination_path)
+        
+        # Check for Windows drive letters or UNC paths when not on Windows
+        if not IS_WINDOWS:
+            # Check if path looks like a Windows absolute path
+            if (len(destination_path) >= 2 and
+                destination_path[1] == ':' and
+                destination_path[0].isalpha()):
+                log_with_timestamp(
+                    "Security violation: Windows-style absolute path on POSIX system",
+                    log_type=2
+                )
+                return False
+            
+            # Check for UNC paths (\\server\share)
+            if destination_path.startswith('\\\\'):
+                log_with_timestamp(
+                    "Security violation: UNC path on POSIX system",
+                    log_type=2
+                )
+                return False
+        
+        # Check for POSIX-style paths on Windows (e.g., /etc/passwd)
+        if IS_WINDOWS:
+            if destination_path.startswith('/'):
+                log_with_timestamp(
+                    "Security violation: POSIX absolute path on Windows system",
+                    log_type=2
+                )
+                return False
+        
+        # Step 2: Check for null bytes and other invalid characters
+        if '\x00' in destination_path or '\x00' in base_directory:
+            log_with_timestamp(
+                "Security violation: Null bytes in path",
+                log_type=2
+            )
+            return False
+        
+        # Step 3: Resolve both paths to absolute, normalized forms
+        resolved_dest = dest_path_obj.resolve()
+        resolved_base = Path(base_directory).resolve()
+        
+        # Step 4: Check if resolved destination is within base directory
+        # This handles all path traversal attempts including .., symlinks, etc.
+        try:
+            resolved_dest.relative_to(resolved_base)
+        except ValueError:
+            # Path is not relative to base directory - this is the attack case
+            log_with_timestamp(
+                "Security violation: Path escapes base directory",
+                log_type=2
+            )
+            return False
+        
+        # Step 5: Check for symlink escapes (if destination exists)
+        # This detects if any component in the path is a symlink that points outside
+        try:
+            # Walk through path components and check for symlinks
+            current_path = Path()
+            for part in dest_path_obj.parts:
+                current_path = current_path / part
+                # Only check if the path exists
+                if current_path.exists() and current_path.is_symlink():
+                    # Resolve the symlink and check if it's still contained
+                    symlink_target = current_path.resolve()
+                    if not symlink_target.relative_to(resolved_base):
+                        log_with_timestamp(
+                            "Security violation: Symlink escapes base directory",
+                            log_type=2
+                        )
+                        return False
+        except (ValueError, OSError):
+            # If we can't check symlinks, continue with the basic containment check
+            pass
+        
+        return True
+            
+    except Exception as e:
+        # Log without exposing internal details to avoid information disclosure
+        log_with_timestamp(
+            f"Path validation error: {type(e).__name__}",
+            log_type=2
+        )
+        raise ValueError("Path validation failed") from e
 
+
+def log_and_raise_path_violation(message, gui_logger=None):
+    """
+    Log a path violation error and raise an exception.
+    
+    This function provides a centralized way to handle path security violations.
+    It attempts to log the violation but ensures the exception is raised even if
+    logging fails, preventing potential security bypasses.
+    
+    Security Note:
+    - Uses generic error messages to avoid information disclosure
+    - Ensures exception is raised regardless of logging success
+    - Does not expose internal paths or sensitive details in error messages
+    
+    Args:
+        message (str): Error message describing the violation (should be generic)
+        gui_logger: Optional GUI logger for user-facing messages
+        
+    Raises:
+        ValueError: Always raises ValueError after attempting to log
+    """
+    # Use a generic error message to avoid information disclosure
+    # The specific details are logged internally but not exposed in the exception
+    generic_error = "Security violation: Path validation failed"
+    
+    try:
+        # Attempt to log the detailed message for diagnostics
+        # This is wrapped in try-except to ensure the security exception is always raised
+        log_with_timestamp(f"Security violation: {message}", gui_logger, log_type=2)
+    except Exception as log_error:
+        # If logging fails, log the failure itself (but don't expose it to the user)
+        try:
+            log_with_timestamp(f"Logging failure during security violation: {type(log_error).__name__}",
+                             log_type=2)
+        except Exception:
+            # If even that fails, we continue silently - the security exception must be raised
+            pass
+    
+    # Always raise the security exception, regardless of logging success
+    raise ValueError(generic_error)

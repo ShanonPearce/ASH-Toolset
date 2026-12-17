@@ -910,6 +910,13 @@ def sofa_workflow_new_dataset(hrtf_type, hrtf_dataset, hrtf_gui, hrtf_short, rep
             return status, metadata
         #form sofa file name
         sofa_local_fname = pjoin(hrir_dir_base, f"{hrtf_short}.sofa")
+        
+        # SECURITY: Validate that the path stays within the intended SOFA directory
+        if not hf.validate_path_containment(sofa_local_fname, hrir_dir_base):
+            hf.log_and_raise_path_violation(
+                f"Invalid SOFA file path in metadata for '{hrtf_gui}'",
+                gui_logger
+            )
             
         # Check if the file already exists
         if os.path.exists(sofa_local_fname):
@@ -1978,7 +1985,20 @@ def get_hrir_file_path(hrtf_type, hrtf_dataset, hrtf_gui, hrtf_short,
         # --- 5. Final filename ---
         npy_fname = pjoin(hrir_dir, f"{hrtf_short}.npy")
 
-        # --- 6. Logging and return ---
+        # --- 6. SECURITY: Validate path containment ---
+        # Determine base directory for validation based on HRTF type
+        if hrtf_type == 'Favourites':
+            validation_base = CN.DATA_DIR_HRIR_NPY_INTRP
+        else:
+            validation_base = hrir_dir_base
+            
+        if not hf.validate_path_containment(npy_fname, validation_base):
+            hf.log_and_raise_path_violation(
+                f"Invalid HRIR file path in metadata for '{hrtf_gui}'",
+                gui_logger
+            )
+
+        # --- 7. Logging and return ---
        # hf.log_with_timestamp(f"Resolved HRIR path: {npy_fname}", gui_logger)
         return npy_fname
 

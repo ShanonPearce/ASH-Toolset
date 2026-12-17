@@ -2064,9 +2064,9 @@ def acoustic_space_updates(download_updates=False, gui_logger=None):
 
         web_meta_dict_list = []
         with open(remote_meta_tmp, encoding="utf-8-sig", newline="") as inputfile:
-            # CLEAN HERE: Ensure local keys are clean strings
-            reader.fieldnames = clean_csv_headers(reader.fieldnames)
             reader = DictReader(inputfile)
+            # CLEAN HERE: Ensure local keys are clean strings (after reader is created)
+            reader.fieldnames = clean_csv_headers(reader.fieldnames)
             web_meta_dict_list = list(reader)
 
         if not web_meta_dict_list:
@@ -2086,6 +2086,13 @@ def acoustic_space_updates(download_updates=False, gui_logger=None):
             file_name = space_w.get("file_name")
             
             local_file_path = pjoin(csv_directory, rev_folder, file_name + ".npy")
+            
+            # SECURITY: Validate that the path stays within the intended dataset directory
+            if not hf.validate_path_containment(local_file_path, csv_directory):
+                hf.log_and_raise_path_violation(
+                    f"Invalid destination path in metadata for acoustic space '{name_gui_w}'",
+                    gui_logger
+                )
 
             update_required = False
             local_row_index = None
