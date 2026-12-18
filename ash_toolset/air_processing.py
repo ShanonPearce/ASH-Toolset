@@ -985,7 +985,7 @@ def prepare_air_dataset(
 def convert_airs_to_brirs(
     ir_set='default_set',
     air_dataset=np.array([]),
-    gui_logger=None, spatial_res=3, hrir_dataset=None, correction_factor=1.0, remove_direct=True, as_listener_type=CN.AS_LISTENER_TYPE_LIST[0], fir_length=4096,
+    gui_logger=None, spatial_res=CN.SPATIAL_RES_HIGH_INDEX, hrir_dataset=None, correction_factor=1.0, remove_direct=True, as_listener_type=CN.AS_LISTENER_TYPE_LIST[0], fir_length=4096,
     tail_mode="short", biased_centers=None, azimuth_spread = 48, distr_mode=CN.AS_DISTR_MODE_LIST[0], f_alignment = 100, lf_drr_comp=True, random_seed=0, lf_drr_strength=1.0,
     report_progress=0, cancel_event=None,  rise_time=5.1, subwoofer_mode=False, binaural_mode=False, auto_shape_output=False, virtual_speakers=7, octave_smoothing_n=3
 ):
@@ -1004,7 +1004,7 @@ def convert_airs_to_brirs(
         AIR measurements array (num_measurements × num_samples). Loaded from disk if empty.
     gui_logger : callable, optional
         Logger for progress messages.
-    spatial_res : int, default=3
+    spatial_res : int, default=2
         HRIR spatial resolution.
     hrir_dataset : np.ndarray, optional
         Preloaded HRIRs. Defaults are used if None.
@@ -1037,6 +1037,9 @@ def convert_airs_to_brirs(
         Result code: 0=success, 1=failure, 2=cancelled.
     """
     status=1
+    # 2026-12-18: Acoustic-space processing uses High, never the MHR SOFA layout.
+    if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+        raise ValueError("MHR is SOFA-only; use High processing for acoustic-space BRIR generation.")
     
     # set fft length and tail handling mode
     tail_mode = tail_mode.lower()

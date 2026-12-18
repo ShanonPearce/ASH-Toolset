@@ -114,7 +114,7 @@ def reset_settings(sender=None, app_data=None, user_data=None):
         # Reset channel config
         reset_channel_config()
         e_apo_update_elev_list()
-        fde_update_angle_list()
+        fde_update_spatial_resolution_controls()
     
         # Save settings after reset
         save_settings(update_hpcf_pars=True, update_brir_pars=True)
@@ -163,11 +163,27 @@ def reset_channel_config(sender=None, app_data=None, user_data=None):
         e_apo_update_elev_list()
         e_apo_reset_progress()
         e_apo_config_acquire(caller='configure_brir')
-        fde_update_angle_list()
+        fde_update_spatial_resolution_controls()
 
     except Exception as e:
         hf.log_with_timestamp(f"Error: {e}", log_type=2, exception=e)
 
+
+
+def _normalize_spatial_resolution_settings(settings, logz=None):
+    """Keep saved GUI selections within their supported resolution lists."""
+    brir_resolution = settings.get("fde_brir_spat_res")
+    if isinstance(brir_resolution, str) and brir_resolution.casefold() == "max":
+        settings["fde_brir_spat_res"] = "MHR"
+        hf.log_with_timestamp("Migrated legacy Max resolution setting to MHR.", logz)
+    elif brir_resolution not in CN.SPATIAL_RES_LIST:
+        settings["fde_brir_spat_res"] = CN.SPATIAL_RES_LIST[0]
+        hf.log_with_timestamp("Invalid BRIR resolution setting; using Low.", logz)
+
+    eapo_resolution = settings.get("e_apo_brir_spat_res")
+    if eapo_resolution not in CN.SPATIAL_RES_LIST_E_APO:
+        settings["e_apo_brir_spat_res"] = CN.SPATIAL_RES_LIST_E_APO[0]
+        hf.log_with_timestamp("Invalid E-APO resolution setting; using Low.", logz)
 
 
 def load_settings(defaults=None, preset_name=None, version=None,  
@@ -224,6 +240,8 @@ def load_settings(defaults=None, preset_name=None, version=None,
             except Exception as e:
                 hf.log_with_timestamp(f"Failed to load key '{key}' from {settings_file}: {e}", logz)
 
+        # Normalize before settings are applied to GUI controls and presets.
+        _normalize_spatial_resolution_settings(loaded_values, logz)
         hf.log_with_timestamp(f"Loaded settings file: {settings_file}.", logz)
         # --- Optionally update GUI ---
         if set_gui_values:
@@ -259,7 +277,7 @@ def load_settings(defaults=None, preset_name=None, version=None,
                 fde_reset_brir_progress()
                 fde_reset_hpcf_progress()
                 e_apo_update_elev_list()
-                fde_update_angle_list()
+                fde_update_spatial_resolution_controls()
                 #sort acoustic spaces
                 update_ac_space_display()
                 update_ac_space_info()
@@ -1209,14 +1227,14 @@ def fde_select_spatial_resolution(sender, app_data):
         #reset progress bar
         fde_reset_brir_progress()
         
-        fde_update_angle_list()
+        fde_update_spatial_resolution_controls()
         
     except Exception as e:
         hf.log_with_timestamp(f"Error: {e}", log_type=2, exception=e)
 
 
 
-def fde_update_angle_list():
+def fde_update_spatial_resolution_controls():
     """ 
     GUI function to process updates in export config section.
     This updates the elevation and azimuth lists based on saved spatial resolution.
@@ -1229,6 +1247,25 @@ def fde_update_angle_list():
         return  # safety guard
 
     spat_res_int = CN.SPATIAL_RES_LIST.index(spat_res)
+
+    # 2026-12-18: MHR requires SOFA and clears/disables all WAV export controls.
+    wav_export_items = (
+        "fde_dir_brir_toggle",
+        "fde_ts_brir_toggle",
+        "fde_hesuvi_brir_toggle",
+        "fde_multi_chan_brir_toggle",
+    )
+    if spat_res_int == CN.SPATIAL_RES_MHR_INDEX:
+        for item in wav_export_items:
+            dpg.set_value(item, False)
+            dpg.configure_item(item, enabled=False)
+        dpg.set_value("fde_sofa_brir_toggle", True)
+        dpg.configure_item("fde_sofa_brir_toggle", enabled=False)
+        return
+
+    for item in wav_export_items:
+        dpg.configure_item(item, enabled=True)
+    dpg.configure_item("fde_sofa_brir_toggle", enabled=True)
 
     # --- Get new elevation list ---
     elev_list_new = CN.ELEV_ANGLES_WAV_ALL[spat_res_int]
@@ -2515,7 +2552,24 @@ def fde_process_brirs(sender=None, app_data=None, user_data=None):
     multichan_export = (dpg.get_value("fde_multi_chan_brir_toggle"))
     sofa_export = (dpg.get_value("fde_sofa_brir_toggle"))
     spat_res = dpg.get_value("fde_brir_spat_res")
-    spat_res_int = CN.SPATIAL_RES_LIST.index(spat_res)
+    # 2026-12-18: Process MHR with High, reserving index 3 for the SOFA layout.
+    selected_spatial_res = CN.SPATIAL_RES_LIST.index(spat_res)
+    is_mhr = selected_spatial_res == CN.SPATIAL_RES_MHR_INDEX
+    if is_mhr and not sofa_export:
+        hf.log_with_timestamp("MHR requires SOFA export; no BRIR was generated.", logz, log_type=2)
+        dpg.configure_item('fde_brir_tag', user_data=False)
+        dpg.configure_item('fde_brir_tag', label="Process")
+        dpg.configure_item('fde_progress_bar_brir', user_data=False)
+        save_settings(update_brir_pars=True)
+        return
+
+    spat_res_int = CN.SPATIAL_RES_HIGH_INDEX if is_mhr else selected_spatial_res
+    sofa_spatial_res = selected_spatial_res
+    if is_mhr:
+        brir_directional_export = False
+        brir_ts_export = False
+        hesuvi_export = False
+        multichan_export = False
     output_path = dpg.get_value('selected_folder_base')
     hesuvi_path = dpg.get_value('output_folder_hesuvi')
     sofa_conv=dpg.get_value("sofa_exp_convention")
@@ -2555,7 +2609,8 @@ def fde_process_brirs(sender=None, app_data=None, user_data=None):
     
         brir_export.export_brir(brir_arr=brir_gen, brir_name=brir_name, primary_path=output_path, hesuvi_path=hesuvi_path, gui_logger=logz, spatial_res=spat_res_int,
                              brir_dir_export=brir_directional_export, brir_ts_export=brir_ts_export, hesuvi_export=hesuvi_export, resample_mode=resample_mode,
-                               sofa_export=sofa_export, multichan_export=multichan_export, brir_meta_dict=brir_dict_params, sofa_conv=sofa_conv)
+                               sofa_export=sofa_export, multichan_export=multichan_export, brir_meta_dict=brir_dict_params, sofa_conv=sofa_conv,
+                               sofa_spatial_res=sofa_spatial_res)
         
         #set progress to 100 as export is complete (assume E-APO export time is negligible)
         progress = 100/100
@@ -3733,10 +3788,10 @@ def e_apo_update_elev_list():
     loaded_values = load_settings()
     spat_res = loaded_values.get("e_apo_brir_spat_res")
 
-    if spat_res not in CN.SPATIAL_RES_LIST:
+    if spat_res not in CN.SPATIAL_RES_LIST_E_APO:
         return  # safety guard
 
-    spat_res_int = CN.SPATIAL_RES_LIST.index(spat_res)
+    spat_res_int = CN.SPATIAL_RES_LIST_E_APO.index(spat_res)
 
     # --- Get new elevation list ---
     elev_list_new = CN.ELEV_ANGLES_WAV_ALL[spat_res_int]

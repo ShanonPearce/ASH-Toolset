@@ -41,7 +41,7 @@ def generate_integrated_brir(brir_name,  spatial_res=1, report_progress=0, gui_l
     :param pinna_comp: int, 0 = equalised for in ear headphones (with additional eq), 1 = in ear headphones (without additional eq), 2 = over/on ear headphones (with additional eq), 3 = over/on ear headphones (without additional eq)
     :param early_refl_rise_ms: float, ms length of early reflection rise window, default = 0 ms (instant rise)
     :param reduce_reverb: bool, True = enable reverb reduction, False = no reverb reduction
-    :param spatial_res: int, spatial resolution, 0= low, 1 = moderate, 2 = high, 3 = full
+    :param spatial_res: processing resolution, 0=low, 1=medium, 2=high; MHR is SOFA-only
     :param report_progress: int, 1 = update progress to progress bar (1st tab) in gui, 2 = 2nd tab, set to 0 if not using the gui
     :param gui_logger: gui logger object for dearpygui
     Returns:
@@ -57,6 +57,9 @@ def generate_integrated_brir(brir_name,  spatial_res=1, report_progress=0, gui_l
     #num_workers = os.cpu_count()  #4 Or os.cpu_count() or any other value
   
     try:
+        # 2026-12-18: Generate BRIRs on a processing grid; MHR is applied only during SOFA export.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            raise ValueError("MHR is SOFA-only; use High processing to generate BRIRs.")
         
         #get relevant information from dict
         if brir_meta_dict:

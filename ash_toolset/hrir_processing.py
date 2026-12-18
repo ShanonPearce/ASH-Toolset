@@ -455,7 +455,7 @@ def hrir_metadata_updates(download_updates=False, gui_logger=None):
     
 def infer_hrir_spatial_res(hrir_arr, spatial_res=None, logger=None):
     """
-    Infer the highest spatial_res compatible with an HRIR dataset.
+    Infer the highest processing resolution compatible with an HRIR dataset.
 
     Parameters
     ----------
@@ -463,7 +463,7 @@ def infer_hrir_spatial_res(hrir_arr, spatial_res=None, logger=None):
         HRIR array, 4D [elev, azim, ch, samples] or
         5D [listener, elev, azim, ch, samples]
     spatial_res : int or None, optional
-        User-supplied spatial_res to validate
+    User-supplied processing resolution to validate
     logger : callable, optional
         Logger function
 
@@ -478,6 +478,10 @@ def infer_hrir_spatial_res(hrir_arr, spatial_res=None, logger=None):
         If no spatial_res definitions match the HRIR dataset
         If provided spatial_res is incompatible
     """
+
+    # 2026-12-18: MHR is not an inferable rectangular HRIR processing grid.
+    if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+        raise ValueError("MHR is SOFA-only; use High processing for HRIR datasets.")
 
     # Normalize HRIR shape
     if hrir_arr.ndim == 5:
@@ -500,6 +504,9 @@ def infer_hrir_spatial_res(hrir_arr, spatial_res=None, logger=None):
 
     # Test all spatial_res definitions
     for res in range(len(CN.SPATIAL_RES_ELEV_MIN_IN)):
+        # MHR's pole-based SOFA layout is not a processing resolution.
+        if res == CN.SPATIAL_RES_MHR_INDEX:
+            continue
         elev_min = CN.SPATIAL_RES_ELEV_MIN_IN[res]
         elev_max = CN.SPATIAL_RES_ELEV_MAX_IN[res]
         azim_min = CN.SPATIAL_RES_AZIM_MIN_IN[res]
@@ -1320,6 +1327,10 @@ def sofa_dataset_transform(
     nearest_dir_indices = []   # NEW
 
     try:
+        # 2026-12-18: Keep export-only MHR from entering the rectangular SOFA importer.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            raise ValueError("MHR is SOFA-only; use High processing when transforming SOFA datasets.")
+
         cutoff = 10000
         fs = CN.FS
         order = 8
@@ -1927,7 +1938,7 @@ def get_hrir_file_path(hrtf_type, hrtf_dataset, hrtf_gui, hrtf_short,
     hrtf_short : str
         Short name of the HRTF file (without extension).
     spatial_res : int
-        Spatial resolution index (0–3).
+        Processing resolution index (0–2); MHR is SOFA-only.
     gui_logger : optional
         Logger for GUI.
     report_progress : optional
@@ -1965,6 +1976,9 @@ def get_hrir_file_path(hrtf_type, hrtf_dataset, hrtf_gui, hrtf_short,
             raise ValueError("Invalid HRTF type")
 
         # --- 2. Validate spatial resolution ---
+        # 2026-12-18: MHR has no standalone HRIR dataset directory.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            raise ValueError("MHR is SOFA-only; use High processing to load HRIR datasets.")
         if not (0 <= spatial_res < CN.NUM_SPATIAL_RES):
             raise ValueError(f"Invalid spatial resolution index: {spatial_res}")
 
@@ -2072,6 +2086,10 @@ def load_hrirs_list(hrtf_dict_list,spatial_res=2, direction_fix_gui=CN.HRTF_DIRE
             ([], status_code, metadata_list)
     """
     try:
+        # 2026-12-18: Prevent MHR from being mistaken for a loadable HRIR resolution.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            raise ValueError("MHR is SOFA-only; use High processing to load HRIR datasets.")
+
         # Early exit if no metadata is provided
         if not hrtf_dict_list:
             hf.log_with_timestamp("No HRIR metadata provided.", gui_logger)

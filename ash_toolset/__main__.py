@@ -400,7 +400,7 @@ def main():
         
         #update e apo elevation list
         cb.e_apo_update_elev_list()
-        cb.fde_update_angle_list()
+        cb.fde_update_spatial_resolution_controls()
         
         cb.toggle_alignment_advanced_rows()
         
@@ -1290,6 +1290,9 @@ def main():
                                                     dpg.add_text("Increasing resolution will increase number of directions available but will also increase processing time and dataset size")
                                                     dpg.add_text("'Low' is recommended unless additional directions or SOFA export is required")
                                                     dpg.add_text("Refer to reference tables tab for comparison")
+                                                # 2026-12-18: Explain MHR's SOFA-only limits at the resolution selector.
+                                                with dpg.tooltip("fde_brir_spat_res"):
+                                                    dpg.add_text("MHR is SOFA-only: BRIR processing uses High resolution and WAV exports are disabled.")
                                            
                     
                     #right most section

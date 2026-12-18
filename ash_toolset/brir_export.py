@@ -27,7 +27,7 @@ st = time.time()
 
 
 def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_export=True, brir_ts_export=True, hesuvi_export=True, gui_logger=None, multichan_export=False, resample_mode=CN.RESAMPLE_MODE_LIST[0],
-                 spatial_res=1, sofa_export=False, reduce_dataset=False, brir_meta_dict={}, sofa_conv=None, use_stored_brirs=False, brir_dict_list=[]):
+                 spatial_res=1, sofa_export=False, reduce_dataset=False, brir_meta_dict={}, sofa_conv=None, use_stored_brirs=False, brir_dict_list=[], sofa_spatial_res=None):
     """
     Function to export a customised BRIR to WAV files
     :param brir_arr: numpy array, containing set of BRIRs. 4d array. d1 = elevations, d2 = azimuths, d3 = channels, d4 = samples
@@ -39,12 +39,15 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
     :param hesuvi_export: int, 1 = export hesuvi compatible wav brirs
     :param direct_gain_db: float, adjust gain of direct sound in dB
     :param gui_logger: gui logger object for dearpygui
-    :param spatial_res: int, spatial resolution, 0= low (-30 to 30 deg elev, nearest 15 deg elev, 5 deg azim) 1 = moderate (-45 to 45 deg elev, nearest 15 deg elev, 5 deg azim), 2 = high (-50 to 50 deg elev, nearest 5 deg elev, 5 deg azim), 3 = full (-50 to 50 deg elev, nearest 2 deg elev, 2 deg azim)
+    :param spatial_res: processing resolution index; MHR is SOFA-only and must be passed as sofa_spatial_res
     :param samp_freq: int, sample frequency in Hz
     :param brir_meta_dict: dict, contains inputs relating to channel directions
     :return: None
     """ 
     
+    # 2026-12-18: Keep MHR out of processing and pass it only as a SOFA layout.
+    if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+        raise ValueError("MHR is SOFA-only; use High processing and pass MHR as sofa_spatial_res.")
     
     # get the start time
     st = time.time()
@@ -501,7 +504,7 @@ def export_brir(brir_arr,  brir_name, primary_path, hesuvi_path=None, brir_dir_e
             #
              
             if sofa_export == True:
-                export_sofa_brir(primary_path=primary_path,brir_arr=brir_arr, brir_set_name=brir_name, output_samples=out_wav_samples_44, spatial_res=spatial_res, samp_freq=samp_freq, sofa_conv=sofa_conv, gui_logger=gui_logger,resample_mode=resample_mode)
+                export_sofa_brir(primary_path=primary_path, brir_arr=brir_arr, brir_set_name=brir_name, output_samples=out_wav_samples_44, spatial_res=spatial_res if sofa_spatial_res is None else sofa_spatial_res, samp_freq=samp_freq, sofa_conv=sofa_conv, gui_logger=gui_logger, resample_mode=resample_mode)
         
     
  
@@ -528,9 +531,13 @@ def ensure_dir(path):
 def generate_direction_matrix(spatial_res=1, variant=1, brir_meta_dict={}):
     """
     Function returns a numpy array containing a matrix of elevations and azimuths marked for export (variant) or processing
-    :param spatial_res: int, spatial resolution, 0= low (-30 to 30 deg elev, nearest 15 deg elev, 5 deg azim) 1 = moderate (-45 to 45 deg elev, nearest 15 deg elev, 5 deg azim), 2 = high (-50 to 50 deg elev, nearest 5 deg elev, 5 deg azim), 3 = full (-50 to 50 deg elev, nearest 2 deg elev, 2 deg azim)
+    :param spatial_res: processing resolution index; MHR is SOFA-only and rejected here
     :param variant: int,  0 = full range for processing, 1 = reduced set of directions intended for reducing post processing, 2 = reduced set of directions intended for dataset wav export only, 3 = reduced dataset wav flagged (specified directions),
     """
+
+    # 2026-12-18: MHR layouts are built at SOFA export, not in processing matrices.
+    if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+        raise ValueError("MHR is SOFA-only; use High processing for direction matrices.")
 
     try:
  
@@ -584,7 +591,7 @@ def generate_direction_matrix(spatial_res=1, variant=1, brir_meta_dict={}):
                     if spatial_res == 0 or spatial_res == 1: 
                         if (elev_deg >= elev_min_out and elev_deg <= elev_max_out) and (elev_deg%elev_nearest_out == 0 or elev_deg in azim_elev_range_gui) and (azim_deg%azim_nearest_out == 0 or azim_deg in azim_horiz_range_gui):  
                             direction_matrix[elev][azim][0][0] = 1
-                    elif spatial_res == 2 or spatial_res == 3: 
+                    elif spatial_res == 2:
                         if variant == 2:#wav export variant is different for high and max, reduced elev range due to large size of dataset
                             if (elev_deg >= elev_min_out and elev_deg <= elev_max_out) and elev_deg%elev_nearest_out == 0 and azim_deg%azim_nearest_out == 0:  
                                 direction_matrix[elev][azim][0][0] = 1
@@ -666,150 +673,20 @@ def remove_select_brirs(primary_path, brir_set, gui_logger=None):
 
 def export_sofa_brir(primary_path, brir_arr, brir_set_name, spatial_res, output_samples, samp_freq, resample_mode=CN.RESAMPLE_MODE_LIST[0], sofa_conv=None, gui_logger=None):
     """
-    Function to export a customised BRIR to SOFA file
-    :param brir_arr: numpy array, containing set of BRIRs. 4d array. d1 = elevations, d2 = azimuths, d3 = channels, d4 = samples
-    :param brir_name: string, name of brir
-    :param spatial_res: int, spatial resolution, 0= low (-30 to 30 deg elev, nearest 15 deg elev, 5 deg azim) 1 = moderate (-45 to 45 deg elev, nearest 15 deg elev, 5 deg azim), 2 = high (-50 to 50 deg elev, nearest 5 deg elev, 5 deg azim), 3 = full (-50 to 50 deg elev, nearest 2 deg elev, 2 deg azim)
-    :param samp_freq: int, sample frequency in Hz
-    :param output_samples: int, value in samples to crop output arrays assuming sample freq of 44.1kHz
+    Compatibility wrapper for exporting BRIRs through the shared SOFA writer.
     """
-    now_datetime = datetime.now()
-    
-    try:
-        if sofa_conv is None:
-            sofa_conv = 'SimpleFreeFieldHRIR'
-        
-        if 0 <= spatial_res < CN.NUM_SPATIAL_RES:
-            elev_min = CN.SPATIAL_RES_ELEV_MIN_IN[spatial_res] 
-            elev_nearest = CN.SPATIAL_RES_ELEV_NEAREST_IN[spatial_res]
-            azim_nearest = CN.SPATIAL_RES_AZIM_NEAREST_IN[spatial_res] 
-        else:
-            raise ValueError('Invalid spatial resolution')
-        
-        total_elev_brir = len(brir_arr)
-        total_azim_brir = len(brir_arr[0])
-        total_chan_brir = len(brir_arr[0][0])
-        total_samples_brir = len(brir_arr[0][0][0])
-        
-        # 1. PRE-CHECK: Identify non-blank directions
-        valid_indices = []
-        for elev in range(total_elev_brir):
-            for azim in range(total_azim_brir):
-                # Check if the BRIR contains any non-zero data in either channel
-                if np.any(brir_arr[elev, azim, :, :]):
-                    valid_indices.append((elev, azim))
-        
-        total_directions = len(valid_indices)
-        if total_directions == 0:
-            raise ValueError("All BRIR directions are blank. Nothing to export.")
-
-        # Recalculate samples based on sample rate
-        if output_samples > total_samples_brir:
-            output_samples = max(total_samples_brir, 4410)
-            
-
-        output_samples_re = round(output_samples * float(samp_freq) / CN.SAMP_FREQ)
-        
-        # Initialize arrays with the CORRECT total_directions count
-        source_pos_array = np.zeros((total_directions, 3)) 
-        data_ir_array = np.zeros((total_directions, total_chan_brir, output_samples_re)) 
-
-        radius = 2.0
-        source_pos_id = 0
-
-        # 2. POPULATE: Loop only through valid indices
-        for elev, azim in valid_indices:
-            elev_deg = float(elev_min + elev * elev_nearest)
-            azim_deg = float(azim * azim_nearest)
-            
-            source_pos_array[source_pos_id] = [azim_deg, elev_deg, radius]
-            
-            # Extract and Resample
-            pos_brir_array = np.zeros((output_samples, 2))
-            pos_brir_array[:, 0] = brir_arr[elev, azim, 0, 0:output_samples] # L
-            pos_brir_array[:, 1] = brir_arr[elev, azim, 1, 0:output_samples] # R
-            
-            if samp_freq != CN.SAMP_FREQ:
-                pos_brir_array = hf.resample_signal(pos_brir_array, new_rate=samp_freq, mode=resample_mode)
-                
-            # Length consistency fix
-            if pos_brir_array.shape[0] != output_samples_re:
-                if pos_brir_array.shape[0] > output_samples_re:
-                    pos_brir_array = pos_brir_array[:output_samples_re, :]
-                else:
-                    pad_len = output_samples_re - pos_brir_array.shape[0]
-                    pos_brir_array = np.pad(pos_brir_array, ((0, pad_len), (0, 0)))
-            
-            # Populate final IR data
-            data_ir_array[source_pos_id, 0, :] = pos_brir_array[:, 0]
-            data_ir_array[source_pos_id, 1, :] = pos_brir_array[:, 1]
-            
-            source_pos_id += 1
-                    
-        app_version = CN.__version__
-        sofa = SOFAFile(sofa_conv, sofaConventionsVersion=1.0, version=1.0)
-        
-        # Match dimensions to actual exported data
-        sofa._M = total_directions
-        sofa._N = output_samples_re
-        
-        # --- Attributes ---
-        # RESTORED MANDATORY ATTRIBUTES
-        sofa.GLOBAL_Organization = "ASH Toolset"
-        sofa.GLOBAL_License = "Creative Commons Attribution 4.0 International (CC-BY-4.0)"
-        sofa.GLOBAL_ApplicationName = "ASH Toolset"
-        sofa.GLOBAL_ApplicationVersion = app_version
-        sofa.GLOBAL_AuthorContact = "srpearce55@gmail.com"
-        sofa.GLOBAL_Comment = "Generated by ASH Toolset. "
-        sofa.GLOBAL_History = "N/A"
-        sofa.GLOBAL_References = "https://sourceforge.net/projects/ash-toolset/"
-        sofa.GLOBAL_DateCreated = now_datetime
-        sofa.GLOBAL_DateModified = now_datetime
-        sofa.GLOBAL_Title = brir_set_name
-        sofa.GLOBAL_DatabaseName = "ASH Toolset"
-        sofa.GLOBAL_ListenerShortName = "User"
-        sofa.GLOBAL_RoomType = "free field" if sofa_conv == 'SimpleFreeFieldHRIR' else "Reverberant"
-        
-        # Coordinate metadata
-        sofa.ListenerPosition_Type = "cartesian"
-        sofa.ReceiverPosition_Type = "cartesian"
-        sofa.SourcePosition_Type = "spherical"
-        sofa.SourcePosition_Units = "degree, degree, meter"
-        sofa.Data_SamplingRate_Units = "hertz"
-        
-        # --- Double Variables ---
-        sofa.ListenerPosition = np.array([[0.0, 0.0, 0.0]])
-        
-        if sofa_conv == 'SimpleFreeFieldHRIR':
-            sofa.ListenerUp = np.array([[0.0, 0.0, 1.0]])
-            sofa.ListenerView = np.array([[1.0, 0.0, 0.0]])
-        
-        # Correct ReceiverPosition shape: (2 receivers, 3 coordinates, 1 singleton)
-        sofa.ReceiverPosition = np.array([[0.0, 0.09, 0.0], [0.0, -0.09, 0.0]]).reshape(2, 3, 1)
-        
-        sofa.SourcePosition = source_pos_array
-        sofa.EmitterPosition = np.zeros((1, 3, 1))
-        sofa.Data_IR = data_ir_array
-        sofa.Data_SamplingRate = [float(samp_freq)]
-        sofa.Data_Delay = np.zeros((total_directions, 2)) # Shape MR
-        
-        # --- Export ---
-        out_file_dir_sofa = pjoin(primary_path, CN.PROJECT_FOLDER_BRIRS_SOFA, brir_set_name)
-        output_file = Path(out_file_dir_sofa)
-        output_file.parent.mkdir(exist_ok=True, parents=True)
-        
-        sofa.export(str(output_file))
-        
-        # --- Log Dimensions ---
-        hf.log_with_timestamp(f"SOFA Data_IR dimensions: {data_ir_array.shape} [M, R, N]. Convention: {sofa_conv}", gui_logger)
-        hf.log_with_timestamp(f'Exported SOFA file: {output_file} ({total_directions} directions)', gui_logger)
-        hf.log_with_timestamp(f'Excluded { (total_elev_brir * total_azim_brir) - total_directions } blank directions.', gui_logger)
-  
-    except Exception as ex:
-        hf.log_with_timestamp(log_string=f'Failed to export SOFA file: {brir_set_name}', gui_logger=gui_logger, log_type=2, exception=ex)
-
-
-
+    return export_sofa_ir(
+        primary_path=primary_path,
+        ir_arr=brir_arr,
+        ir_set_name=brir_set_name,
+        spatial_res=spatial_res,
+        output_samples=output_samples,
+        resample_mode=resample_mode,
+        samp_freq=samp_freq,
+        sofa_conv=sofa_conv,
+        gui_logger=gui_logger,
+        is_brir=True,
+    )
 
 
 
@@ -827,7 +704,7 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
     ir_set_name : str
         Name for output SOFA file.
     spatial_res : int
-        Spatial resolution index (0=low ... 3=full).
+        Spatial/export layout index (0=low, 1=medium, 2=high, 3=MHR SOFA layout).
     output_samples : int
         Target number of samples (at 44.1kHz base).
     samp_freq : int
@@ -860,24 +737,17 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
             sofa_conv = 'SimpleFreeFieldHRIR'
 
         # --- 3. Spatial Resolution ---
-        if 0 <= spatial_res < CN.NUM_SPATIAL_RES:
+        # 2026-12-18: MHR uses High as its source grid while emitting a distinct SOFA layout.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            elev_min = CN.SPATIAL_RES_ELEV_MIN_IN[CN.SPATIAL_RES_HIGH_INDEX]
+            elev_step = CN.SPATIAL_RES_ELEV_NEAREST_IN[CN.SPATIAL_RES_HIGH_INDEX]
+            azim_step = CN.SPATIAL_RES_AZIM_NEAREST_IN[CN.SPATIAL_RES_HIGH_INDEX]
+        elif 0 <= spatial_res < CN.NUM_SPATIAL_RES:
             elev_min = CN.SPATIAL_RES_ELEV_MIN_IN[spatial_res]
             elev_step = CN.SPATIAL_RES_ELEV_NEAREST_IN[spatial_res]
             azim_step = CN.SPATIAL_RES_AZIM_NEAREST_IN[spatial_res]
         else:
             raise ValueError("Invalid spatial resolution index")
-
-        # --- 4. Filtering: Identify non-blank directions ---
-        valid_indices = []
-        for elev in range(total_elev):
-            for azim in range(total_azim):
-                # Only add if at least one sample in any channel is non-zero
-                if np.any(ir_arr[elev, azim, :, :]):
-                    valid_indices.append((elev, azim))
-        
-        total_directions = len(valid_indices)
-        if total_directions == 0:
-            raise ValueError("All IR directions are blank. Nothing to export.")
 
         # --- 5. Adjust output length and Resample ---
         if not is_brir:
@@ -887,23 +757,33 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
 
         output_samples_re = round(output_samples * float(samp_freq) / CN.SAMP_FREQ)
 
-        # Initialize arrays with the filtered direction count
-        source_pos_array = np.zeros((total_directions, 3))
-        data_ir_array = np.zeros((total_directions, total_chan, output_samples_re))
-
-        # --- 6. Fill IR data and position metadata ---
         radius = 2.0 if is_brir else 1.0
-        src_idx = 0
+        # 2026-12-18: Construct MHR positions from the High grid; generic exports keep blank filtering.
+        if spatial_res == CN.SPATIAL_RES_MHR_INDEX:
+            source_pos_array, selected_ir = build_mhr_measurements(ir_arr, radius=radius)
+            total_directions = CN.MHR_MEASUREMENT_COUNT
+        else:
+            valid_indices = []
+            for elev in range(total_elev):
+                for azim in range(total_azim):
+                    if np.any(ir_arr[elev, azim, :, :]):
+                        valid_indices.append((elev, azim))
 
-        for elev, azim in valid_indices:
-            elev_deg = float(elev_min + elev * elev_step)
-            azim_deg = float(azim * azim_step)
-            source_pos_array[src_idx] = [azim_deg, elev_deg, radius]
+            total_directions = len(valid_indices)
+            if total_directions == 0:
+                raise ValueError("All IR directions are blank. Nothing to export.")
 
-            ir_pair = np.zeros((output_samples, total_chan))
-            for ch in range(total_chan):
-                ir_pair[:, ch] = ir_arr[elev, azim, ch, :output_samples]
+            source_pos_array = np.zeros((total_directions, 3))
+            selected_ir = np.zeros((total_directions, total_chan, total_samples), dtype=ir_arr.dtype)
+            for src_idx, (elev, azim) in enumerate(valid_indices):
+                elev_deg = float(elev_min + elev * elev_step)
+                azim_deg = float(azim * azim_step)
+                source_pos_array[src_idx] = [azim_deg, elev_deg, radius]
+                selected_ir[src_idx] = ir_arr[elev, azim]
 
+        data_ir_array = np.zeros((total_directions, total_chan, output_samples_re))
+        for src_idx in range(total_directions):
+            ir_pair = selected_ir[src_idx, :, :output_samples].T
             if samp_freq != CN.SAMP_FREQ:
                 ir_pair = hf.resample_signal(ir_pair, new_rate=samp_freq, mode=resample_mode)
                 
@@ -917,7 +797,6 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
 
             # SOFA expects [M, R, N] -> [Direction, Receiver/Channel, Samples]
             data_ir_array[src_idx, :, :] = ir_pair[:output_samples_re, :].T
-            src_idx += 1
 
         # --- 7. Build SOFA File ---
         app_version = CN.__version__
@@ -934,7 +813,7 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
         sofa.GLOBAL_ApplicationName = "ASH Toolset"
         sofa.GLOBAL_ApplicationVersion = app_version
         sofa.GLOBAL_AuthorContact = "srpearce55@gmail.com"
-        sofa.GLOBAL_Comment = f"Generated by ASH Toolset ({'BRIR' if is_brir else 'HRIR'})"
+        sofa.GLOBAL_Comment = "Generated by ASH Toolset. " if is_brir else "Generated by ASH Toolset (HRIR)"
         sofa.GLOBAL_History = "N/A"
         sofa.GLOBAL_References = "https://sourceforge.net/projects/ash-toolset/"
         sofa.GLOBAL_DateCreated = now_datetime
@@ -985,7 +864,65 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
 
         sofa.export(output_file)
         hf.log_with_timestamp(f"Exported SOFA: {output_file} ({total_directions} directions)", gui_logger)
-        hf.log_with_timestamp(f"Excluded { (total_elev * total_azim) - total_directions } blank directions.", gui_logger)
+        # MHR's measurements are deliberately built from mapped High data, not blank-filtered.
+        if spatial_res != CN.SPATIAL_RES_MHR_INDEX:
+            hf.log_with_timestamp(f"Excluded { (total_elev * total_azim) - total_directions } blank directions.", gui_logger)
 
     except Exception as ex:
         hf.log_with_timestamp(f"Failed to export SOFA: {ir_set_name}", gui_logger, log_type=2, exception=ex)
+
+
+# 2026-12-18: MHR is an SOFA-only layout built from High data, not another processing grid.
+# Its +70°/+80° rings and +90° pole reuse High's +60° measurements.
+def build_mhr_measurements(ir_arr, radius):
+    """Map a High-resolution IR grid to the 937 SOFA measurements used by MHR."""
+    if not isinstance(ir_arr, np.ndarray) or ir_arr.ndim != 4:
+        raise ValueError("MHR export requires a 4D High-resolution array [elev, azim, channels, samples].")
+
+    source_min = CN.SPATIAL_RES_ELEV_MIN_IN[CN.SPATIAL_RES_HIGH_INDEX]
+    source_max = CN.SPATIAL_RES_ELEV_MAX_IN[CN.SPATIAL_RES_HIGH_INDEX]
+    source_elev_step = CN.SPATIAL_RES_ELEV_NEAREST_IN[CN.SPATIAL_RES_HIGH_INDEX]
+    source_azim_step = CN.SPATIAL_RES_AZIM_NEAREST_IN[CN.SPATIAL_RES_HIGH_INDEX]
+    expected_elevations = int((source_max - source_min) / source_elev_step) + 1
+    expected_azimuths = int(360 / source_azim_step)
+
+    if ir_arr.shape[:2] != (expected_elevations, expected_azimuths):
+        raise ValueError(
+            f"MHR export requires the High grid shape ({expected_elevations}, {expected_azimuths}, channels, samples); "
+            f"got {ir_arr.shape}."
+        )
+    if ir_arr.shape[2] != 2 or ir_arr.shape[3] < 1:
+        raise ValueError("MHR export requires two channels and at least one sample per direction.")
+    if not np.issubdtype(ir_arr.dtype, np.number):
+        raise ValueError("MHR export requires numeric IR data.")
+
+    source_pos_array = np.empty((CN.MHR_MEASUREMENT_COUNT, 3), dtype=float)
+    selected_ir = np.empty(
+        (CN.MHR_MEASUREMENT_COUNT, ir_arr.shape[2], ir_arr.shape[3]),
+        dtype=ir_arr.dtype,
+    )
+    measurement_index = 0
+
+    # 2026-12-18: MHR's +70/+80 rings reuse High +60 data; the pole uses +60°/0°.
+    for elevation in CN.MHR_ELEVATIONS:
+        source_elevation = min(elevation, source_max)
+        source_elev_index = int((source_elevation - source_min) / source_elev_step)
+        for azimuth in CN.MHR_AZIMUTHS:
+            source_azim_index = int(azimuth / source_azim_step)
+            measurement = ir_arr[source_elev_index, source_azim_index]
+            if not np.all(np.isfinite(measurement)) or not np.any(measurement):
+                raise ValueError(
+                    f"MHR requires usable High-resolution data at elevation {source_elevation}°, "
+                    f"azimuth {azimuth}°."
+                )
+            source_pos_array[measurement_index] = [float(azimuth), float(elevation), radius]
+            selected_ir[measurement_index] = measurement
+            measurement_index += 1
+
+    pole_measurement = ir_arr[int((source_max - source_min) / source_elev_step), 0]
+    if not np.all(np.isfinite(pole_measurement)) or not np.any(pole_measurement):
+        raise ValueError("MHR requires usable High-resolution data at +60°, 0° for the +90° pole.")
+    source_pos_array[measurement_index] = [0.0, 90.0, radius]
+    selected_ir[measurement_index] = pole_measurement
+
+    return source_pos_array, selected_ir

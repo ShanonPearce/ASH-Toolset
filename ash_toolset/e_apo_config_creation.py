@@ -36,7 +36,7 @@ def write_ash_e_apo_config(primary_path, hpcf_dict, brir_meta_dict, audio_channe
     :param hpcf_dict: dict, dictionary containing hpcf related metadata
     :param brir_meta_dict: dict, dictionary containing brir related metadata
     :param primary_path: string, selected audio channel configuration
-    :param spatial_res: int, spatial resolution, 0= low, 1 = moderate, 2 = high, 3 = full
+    :param spatial_res: int, processing resolution, 0=low, 1=medium, 2=high
     :param gain_adjustment: float, a value to adjust gain with
     :param upmix_method: int, upmixing method if applicable
     :return: float containing overall gain
@@ -469,7 +469,7 @@ def get_spatial_res_from_dir(primary_path, brir_set):
         spatial_res_low=0
         spatial_res_med=0 
         spatial_res_high=0 
-        spatial_res_full=0
+        spatial_res_legacy_fine=0
         
         #find specific directions to flag spatial res
         for root, dirs, files in os.walk(brirs_path):
@@ -481,10 +481,11 @@ def get_spatial_res_from_dir(primary_path, brir_set):
                 if '_E-30_' in filename:
                     spatial_res_low=1 
                 if '_E-2_' in filename:
-                    spatial_res_full=1     
+                    spatial_res_legacy_fine=1
   
-        if spatial_res_full == 1:
-            spatial_res=3
+        # 2026-12-18: Legacy 2° WAV datasets fall back to the highest supported processing mode.
+        if spatial_res_legacy_fine == 1:
+            spatial_res=CN.SPATIAL_RES_HIGH_INDEX
         elif spatial_res_high == 1:
             spatial_res=2
         elif spatial_res_med == 1:
@@ -512,10 +513,8 @@ def get_hrtf_type_from_dir(brir_set, spatial_res=1):
 
         #find hrtf type from file name
         brir_set_formatted = brir_set.replace(" ", "_")
-        if spatial_res == 3:
-            hrtf_list=CN.HRTF_A_LIST_FULL_RES_SHORT
-        else:
-            hrtf_list=CN.HRTF_A_LIST_SHORT
+        # MHR changes the SOFA layout, not the HRTF catalog used to identify a BRIR set.
+        hrtf_list=CN.HRTF_A_LIST_SHORT
         for idx, x in enumerate(hrtf_list):
                 hrtf_name_delim = x+'_'
                 if hrtf_name_delim in brir_set_formatted:

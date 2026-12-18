@@ -1043,7 +1043,8 @@ ELEV_ANGLES_WAV_LOW = [30,15,0,-15,-30]
 ELEV_ANGLES_WAV_MED = [45,30,15,10,5,0,-5,-10,-15,-30,-45]
 ELEV_ANGLES_WAV_HI = [50,45,40,35,30,25,20,15,10,5,0,-5,-10,-15,-20,-25,-30,-35,-40,-45,-50]
 ELEV_ANGLES_WAV_ALL = [ELEV_ANGLES_WAV_LOW, ELEV_ANGLES_WAV_MED, ELEV_ANGLES_WAV_HI, []]
-ELEV_ANGLES_WAV_GUI = [str(sorted(ELEV_ANGLES_WAV_LOW)), str(sorted(ELEV_ANGLES_WAV_MED)), str(sorted(ELEV_ANGLES_WAV_HI))]
+# 2026-12-18: Show MHR as SOFA-only because it has no WAV elevation list.
+ELEV_ANGLES_WAV_GUI = [str(sorted(ELEV_ANGLES_WAV_LOW)), str(sorted(ELEV_ANGLES_WAV_MED)), str(sorted(ELEV_ANGLES_WAV_HI)), "N/A (SOFA only)"]
 
 #Reduced set of commonly used azimuth angles for reduced wav dataset export and E-APO configuration. Resolution must not exceed nearest 5 degrees.
 #grab from csv
@@ -1062,35 +1063,44 @@ AZ_ANGLES_ALL_WAV = list(set(AZ_ANGLES_FL_WAV +AZ_ANGLES_FR_WAV +AZ_ANGLES_C_WAV
 AZ_ANGLES_ALL_WAV_SORTED = sorted(AZ_ANGLES_ALL_WAV)
 AZ_ANGLES_ALL_WAV_CIRC = sorted({to_circular(a) for a in AZ_ANGLES_ALL_WAV})#convert to circular (CCW) numbering
 AZIM_EXTRA_RANGE_CIRC = {25,30,35,335,330,325}#set of commonly used azimuths to always include in reduced export, in circular numbering
-AZ_ANGLES_ALL_WAV_GUI = [str(sorted(AZ_ANGLES_ALL_WAV)), str(sorted(AZ_ANGLES_ALL_WAV)), '-180 to 180 degrees in 5 degree steps.']
+# 2026-12-18: Keep the reference table explicit that MHR has no WAV azimuth list.
+AZ_ANGLES_ALL_WAV_GUI = [str(sorted(AZ_ANGLES_ALL_WAV)), str(sorted(AZ_ANGLES_ALL_WAV)), '-180 to 180 degrees in 5 degree steps.', "N/A (SOFA only)"]
 #
-#constants for writing WAVs
-#below defines each level of spatial resolution. Each level will determine how many directions will be processed and saved to file. Lower levels are more suitable for WAV exports.
-SPATIAL_RES_LIST = ['Low','Medium','High']#0=low,1=med,2=high,3=max v3.6 was ['Low','Medium','High','Max']
-SPATIAL_RES_LIST_LIM = ['Low','Medium','High']
+#constants for spatial resolutions
+# 2026-12-18: Include MHR as an export-only layout; E-APO remains limited to Low/Medium.
+SPATIAL_RES_LIST = ['Low','Medium','High','MHR']
+SPATIAL_RES_LIST_LIM = ['Low','Medium','High','MHR']
 SPATIAL_RES_LIST_E_APO = ['Low','Medium']
-SPATIAL_RES_ELEV_DESC = ['-30 to 30 degrees in 15 degree steps.','-45 to 45 degrees in 15 degree steps.','-50 to 50 degrees (WAV export) or -60 to 60 degrees (SOFA export) in 5 degree steps.','-40 to 40 degrees (WAV export) or -40 to 60 degrees (SOFA export) in 2 degree steps.']
-SPATIAL_RES_AZIM_DESC = ['-180 to 180 or 0 to 360 degrees in varying steps.','-180 to 180 or 0 to 360 degrees in varying steps.','-180 to 180 or 0 to 360 degrees in 5 degree steps.','-180 to 180 or 0 to 360 degrees in 2 degree steps.']
-SPATIAL_RES_ELEV_RNG = ['-30° to 30°','-45° to 45°','-50° to 50° (WAV) or -60° to 60° (SOFA)','-40° to 40° (WAV) or -40° to 60° (SOFA)']
-SPATIAL_RES_AZIM_RNG = ['-180° to 180° (WAV) or 0° to 360° (SOFA)','-180° to 180° (WAV) or 0° to 360° (SOFA)','-180° to 180° (WAV) or 0° to 360° (SOFA)','-180° to 180° (WAV) or 0° to 360° (SOFA)']
-SPATIAL_RES_ELEV_STP = ['15° steps','varying','5° steps','2° steps']
-SPATIAL_RES_AZIM_STP = ['varying','varying','5° steps','2° steps']
+SPATIAL_RES_ELEV_DESC = ['-30 to 30 degrees in 15 degree steps.','-45 to 45 degrees in 15 degree steps.','-50 to 50 degrees (WAV export) or -60 to 60 degrees (SOFA export) in 5 degree steps.','-40 to +90 degrees (SOFA only).']
+SPATIAL_RES_AZIM_DESC = ['-180 to 180 or 0 to 360 degrees in varying steps.','-180 to 180 or 0 to 360 degrees in varying steps.','-180 to 180 or 0 to 360 degrees in 5 degree steps.','0 to 355 degrees (SOFA only).']
+SPATIAL_RES_ELEV_RNG = ['-30° to 30°','-45° to 45°','-50° to 50° (WAV) or -60° to 60° (SOFA)','-40° to +90° (SOFA only)']
+SPATIAL_RES_AZIM_RNG = ['-180° to 180° (WAV) or 0° to 360° (SOFA)','-180° to 180° (WAV) or 0° to 360° (SOFA)','-180° to 180° (WAV) or 0° to 360° (SOFA)','0° to 355° (SOFA only)']
+SPATIAL_RES_ELEV_STP = ['15° steps','varying','5° steps','10° ordinary rings; one +90° pole']
+SPATIAL_RES_AZIM_STP = ['varying','varying','5° steps','5° steps']
 NUM_SPATIAL_RES = len(SPATIAL_RES_LIST)
-#below defines structure of internal spatial datasets at each spatial resolution
+# 2026-12-18: Keep MHR's export layout separate from the High processing source grid.
+SPATIAL_RES_HIGH_INDEX = 2
+SPATIAL_RES_MHR_INDEX = 3
+MHR_ELEVATIONS = tuple(range(-40, 81, 10))
+MHR_AZIMUTHS = tuple(range(0, 360, 5))
+MHR_MEASUREMENT_COUNT = len(MHR_ELEVATIONS) * len(MHR_AZIMUTHS) + 1
+# 2026-12-18: Index 3 describes MHR's ordinary rings; its +90° pole is added by the exporter.
 SPATIAL_RES_AZIM_MIN_IN=[0, 0, 0, 0 ]#lower limits (inclusive)
-SPATIAL_RES_AZIM_MAX_IN=[355, 355, 355, 358 ]#upper limits (inclusive)
+SPATIAL_RES_AZIM_MAX_IN=[355, 355, 355, 355 ]#upper limits (inclusive)
 SPATIAL_RES_ELEV_MIN_IN=[-60, -60, -60, -40 ]#lower limits (inclusive)
-SPATIAL_RES_ELEV_MAX_IN=[60, 60, 60, 60 ]#upper limits (inclusive)
-SPATIAL_RES_ELEV_NEAREST_IN=[5, 5, 5, 2]#grid size (elevation)
-SPATIAL_RES_AZIM_NEAREST_IN=[5, 5, 5, 2]#grid size (azimuth)
+SPATIAL_RES_ELEV_MAX_IN=[60, 60, 60, 80 ]#upper limits (inclusive; MHR pole is added separately)
+SPATIAL_RES_ELEV_NEAREST_IN=[5, 5, 5, 10]#grid size (elevation)
+SPATIAL_RES_AZIM_NEAREST_IN=[5, 5, 5, 5]#grid size (azimuth)
 #below defines processing grid size, must not exceed internal grid size
-SPATIAL_RES_ELEV_NEAREST_PR=[15, 5, 5, 2]#was [15, 15, 5, 2]
-SPATIAL_RES_AZIM_NEAREST_PR=[5, 5, 5, 2]
+# MHR's values are metadata only; processing entry points reject index 3.
+SPATIAL_RES_ELEV_NEAREST_PR=[15, 5, 5, 10]
+SPATIAL_RES_AZIM_NEAREST_PR=[5, 5, 5, 5]
 #below defines resolution of WAV output datasets, must not exceed input limits and processing grid size
-SPATIAL_RES_ELEV_MIN_WAV_OUT=[-30, -45, -50, -40 ]
-SPATIAL_RES_ELEV_MAX_WAV_OUT=[30, 45, 50, 40 ]
-SPATIAL_RES_ELEV_NEAREST_WAV_OUT=[15, 15, 5, 2]
-SPATIAL_RES_AZIM_NEAREST_WAV_OUT=[15, 15, 5, 2]
+# 2026-12-18: MHR has no WAV grid; processing guards prevent indexing these sentinels.
+SPATIAL_RES_ELEV_MIN_WAV_OUT=[-30, -45, -50, None]
+SPATIAL_RES_ELEV_MAX_WAV_OUT=[30, 45, 50, None]
+SPATIAL_RES_ELEV_NEAREST_WAV_OUT=[15, 15, 5, None]
+SPATIAL_RES_AZIM_NEAREST_WAV_OUT=[15, 15, 5, None]
 
 HRTF_DIRECTION_FIX_LIST = [None,
                            "flip_azimuth",
