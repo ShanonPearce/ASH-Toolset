@@ -768,7 +768,7 @@ def export_sofa_brir(primary_path, brir_arr, brir_set_name, spatial_res, output_
         sofa.GLOBAL_Title = brir_set_name
         sofa.GLOBAL_DatabaseName = "ASH Toolset"
         sofa.GLOBAL_ListenerShortName = "User"
-        sofa.GLOBAL_RoomType = "Reverberant"
+        sofa.GLOBAL_RoomType = "free field" if sofa_conv == 'SimpleFreeFieldHRIR' else "Reverberant"
         
         # Coordinate metadata
         sofa.ListenerPosition_Type = "cartesian"
@@ -942,7 +942,10 @@ def export_sofa_ir(primary_path, ir_arr, ir_set_name, spatial_res=2, output_samp
         sofa.GLOBAL_Title = ir_set_name
         sofa.GLOBAL_DatabaseName = "ASH Toolset"
         sofa.GLOBAL_ListenerShortName = "User"
-        sofa.GLOBAL_RoomType = "Reverberant" if is_brir else "Free field"
+        if sofa_conv == 'SimpleFreeFieldHRIR':
+            sofa.GLOBAL_RoomType = "free field"
+        else:
+            sofa.GLOBAL_RoomType = "Reverberant" if is_brir else "Free field"
         
         # Coordinate metadata
         sofa.ListenerPosition_Type = "cartesian"
