@@ -243,6 +243,9 @@ def load_settings(defaults=None, preset_name=None, version=None,
 
         # Normalize before settings are applied to GUI controls and presets.
         _normalize_spatial_resolution_settings(loaded_values, logz)
+        loaded_values["e_apo_prevent_clip"] = CN.normalize_auto_gain_method(
+            loaded_values.get("e_apo_prevent_clip"), loaded_values.get("e_apo_audio_channels")
+        )
         hf.log_with_timestamp(f"Loaded settings file: {settings_file}.", logz)
         # --- Optionally update GUI ---
         if set_gui_values:
@@ -274,6 +277,7 @@ def load_settings(defaults=None, preset_name=None, version=None,
                         except Exception as e:
                             hf.log_with_timestamp(f"Failed to set GUI element '{key}': {e}", logz)
                             
+                sync_auto_gain_combo()
                 e_apo_reset_progress()
                 fde_reset_brir_progress()
                 fde_reset_hpcf_progress()
@@ -3733,13 +3737,18 @@ def e_apo_config_write(estimate_gain=True, caller='apply_hpcf'):
             one_chan_mute=False
             if (mute_fl == True or mute_fr == True):#if at least one channel is muted, dont adjust gain
                 one_chan_mute=True
-            #if clipping prevention enabled, grab 2.0 peak gain, calc new gain and rewrite the custom config with gain override
-            if prevent_clipping != CN.AUTO_GAIN_METHODS[0] and load_config == True and one_chan_mute == False and gain_oa_selected != CN.EAPO_MUTE_GAIN:
-                if prevent_clipping == CN.AUTO_GAIN_METHODS[2] or prevent_clipping == CN.AUTO_GAIN_METHODS[3]:#low or mid frequencies
+            #if clipping prevention enabled, pick the reference peak gain and rewrite the custom config with gain override
+            if prevent_clipping != CN.AUTO_GAIN_DISABLED and load_config == True and one_chan_mute == False and gain_oa_selected != CN.EAPO_MUTE_GAIN:
+                if prevent_clipping in CN.AUTO_GAIN_CLIP_OPTIONS:
+                    reference_gains = {
+                        CN.AUTO_GAIN_CLIP_2_0: est_pk_gain_2,
+                        CN.AUTO_GAIN_CLIP_5_1: est_pk_gain_5,
+                        CN.AUTO_GAIN_CLIP_7_1: est_pk_gain_7,
+                    }
+                    est_pk_gain_reference = reference_gains.get(prevent_clipping, est_pk_gain_2)
+                else:#low or mid frequencies
                     #peak gain estimation at low or mid frequencies
                     est_pk_gain_reference = (e_apo_config_creation.est_peak_gain_from_dir(primary_path=base_folder_selected, gain_config=gain_conf, channel_config = '2.0 Stereo', hpcf_dict=hpcf_dict, brir_meta_dict=brir_meta_dict, brir_set=brir_set_folder,freq_mode = prevent_clipping))
-                else:
-                    est_pk_gain_reference = est_pk_gain_2
                 gain_adjustment = float(est_pk_gain_reference*-1)#change polarity
                 new_gain = gain_oa_selected+gain_adjustment#adjust gain to result in 0db peak
                 new_gain = max(CN.MIN_GAIN, min(new_gain, CN.MAX_GAIN))#limit gain to within allowable range
@@ -3776,7 +3785,7 @@ def e_apo_adjust_preamp(sender=None, app_data=None):
     GUI function to process updates in E-APO config section
     """
     #turn off auto adjust preamp option
-    dpg.set_value("e_apo_prevent_clip", CN.AUTO_GAIN_METHODS[0])
+    dpg.set_value("e_apo_prevent_clip", CN.AUTO_GAIN_DISABLED)
     e_apo_config_acquire(caller='configure_brir')
 
 
@@ -4078,6 +4087,21 @@ def mute_all_chans():
     dpg.set_value("e_apo_mute_rr", True)
 
   
+def sync_auto_gain_combo(audio_channels=None, prevent_clip=None):
+    """Update Auto-Adjust Preamp dropdown items/selection for the Audio Channels config."""
+    if not dpg.does_item_exist("e_apo_prevent_clip"):
+        return
+    if audio_channels is None:
+        audio_channels = (
+            dpg.get_value("e_apo_audio_channels")
+            if dpg.does_item_exist("e_apo_audio_channels")
+            else CN.DEFAULTS["e_apo_audio_channels"]
+        )
+    dpg.configure_item("e_apo_prevent_clip", items=CN.auto_gain_methods_for_channels(audio_channels))
+    current = dpg.get_value("e_apo_prevent_clip") if prevent_clip is None else prevent_clip
+    dpg.set_value("e_apo_prevent_clip", CN.normalize_auto_gain_method(current, audio_channels))
+
+
 def e_apo_select_channels_gui(sender=None, app_data=None):
     """ 
     GUI function to process updates in E-APO config section
@@ -4091,6 +4115,9 @@ def e_apo_select_channels(app_data=None, aquire_config=True):
     """
 
     try:
+        # Update Auto-Adjust Preamp options based on selected channel configuration
+        sync_auto_gain_combo(audio_channels=app_data)
+
         if app_data == '2.0 Stereo Upmix to 7.1':
             dpg.configure_item("upmixing_table", show=True)
         else:
