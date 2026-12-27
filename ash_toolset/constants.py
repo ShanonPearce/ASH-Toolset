@@ -1065,6 +1065,14 @@ AZ_ANGLES_ALL_WAV_CIRC = sorted({to_circular(a) for a in AZ_ANGLES_ALL_WAV})#con
 AZIM_EXTRA_RANGE_CIRC = {25,30,35,335,330,325}#set of commonly used azimuths to always include in reduced export, in circular numbering
 # 2026-12-18: Keep the reference table explicit that MHR has no WAV azimuth list.
 AZ_ANGLES_ALL_WAV_GUI = [str(sorted(AZ_ANGLES_ALL_WAV)), str(sorted(AZ_ANGLES_ALL_WAV)), '-180 to 180 degrees in 5 degree steps.', "N/A (SOFA only)"]
+
+# E-APO linked L/R channel pairs (azimuths mirrored around 0 deg, other settings matched)
+EAPO_LR_CHANNEL_PAIRS = (("fl", "fr"), ("sl", "sr"), ("rl", "rr"))
+EAPO_LR_PARTNER = {
+    ch: partner for pair in EAPO_LR_CHANNEL_PAIRS for ch, partner in (pair, pair[::-1])
+}
+EAPO_LINKED_FIELDS = ("az_angle", "elev_angle", "gain", "mute")
+EAPO_LINK_LR_LABELS = {False: "Link L/R: OFF", True: "Link L/R: ON"}
 #
 #constants for spatial resolutions
 # 2026-12-18: Include MHR as an export-only layout; E-APO remains limited to Low/Medium.
@@ -1521,6 +1529,7 @@ DEFAULTS = {
     "e_apo_elev_angle": 0,
     "e_apo_autoapply_hpcf": False,
     "e_apo_prevent_clip": AUTO_GAIN_METHODS[1],
+    "e_apo_link_lr": True,
     # === E-APO Per-Channel Config ===
     "e_apo_az_angle_fl": -30,
     "e_apo_az_angle_fr": 30,

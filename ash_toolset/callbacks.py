@@ -113,6 +113,7 @@ def reset_settings(sender=None, app_data=None, user_data=None):
     
         # Reset channel config
         reset_channel_config()
+        e_apo_link_lr_callback()
         e_apo_update_elev_list()
         fde_update_spatial_resolution_controls()
     
@@ -3654,10 +3655,11 @@ def e_apo_config_acquire(estimate_gain=True, caller='apply_hpcf'):
     e_apo_config_write(estimate_gain=estimate_gain, caller=caller)
     e_apo_conf_lock.release()
     
-def e_apo_config_acquire_gui(sender=None, app_data=None):
+def e_apo_config_acquire_gui(sender=None, app_data=None, user_data=None):
     """ 
     GUI function to acquire lock on function to write updates to custom E-APO config - called from config changes e.g. azimuth change
     """
+    e_apo_link_lr_callback(sender=sender, user_data=user_data)
     e_apo_conf_lock=dpg.get_item_user_data("qc_e_apo_conf_tab")#contains lock
     estimate_gain=True
     e_apo_conf_lock.acquire()
@@ -3776,6 +3778,60 @@ def e_apo_adjust_preamp(sender=None, app_data=None):
     #turn off auto adjust preamp option
     dpg.set_value("e_apo_prevent_clip", CN.AUTO_GAIN_METHODS[0])
     e_apo_config_acquire(caller='configure_brir')
+
+
+def e_apo_link_lr_callback(sender=None, app_data=None, user_data=None):
+    """Mirror/sync E-APO L/R pairs, and handle the Link L/R toggle button.
+
+    Azimuths are mirrored around 0 deg (e.g. L = -45 deg -> R = 45 deg); elevation,
+    gain and mute are matched. Toggling on also syncs all right channels to their
+    left partners.
+    """
+    try:
+        if not dpg.does_item_exist("e_apo_link_lr"):
+            return
+        linked = dpg.get_value("e_apo_link_lr")
+        tag = user_data or (dpg.get_item_alias(sender) if sender is not None else None)
+        tag = tag if isinstance(tag, str) else None
+        is_toggle = tag in (None, "e_apo_link_lr")
+
+        if is_toggle:
+            dpg.configure_item("e_apo_link_lr", label=CN.EAPO_LINK_LR_LABELS[linked])
+            updates = [
+                (f"e_apo_{field}_{left}", f"e_apo_{field}_{right}", field)
+                for field in CN.EAPO_LINKED_FIELDS
+                for left, right in CN.EAPO_LR_CHANNEL_PAIRS
+            ]
+        else:
+            updates = []
+            for field in CN.EAPO_LINKED_FIELDS:
+                prefix = f"e_apo_{field}_"
+                if tag.startswith(prefix) and tag[len(prefix):] in CN.EAPO_LR_PARTNER:
+                    partner = CN.EAPO_LR_PARTNER[tag[len(prefix):]]
+                    updates.append((tag, f"e_apo_{field}_{partner}", field))
+                    break
+
+        if linked:
+            for src, dst, field in updates:
+                if not (dpg.does_item_exist(src) and dpg.does_item_exist(dst)):
+                    continue
+                value = dpg.get_value(src)
+                if field == "az_angle":
+                    value = -int(value)
+                    items = [int(i) for i in dpg.get_item_configuration(dst).get("items", [])]
+                    if items and value not in items:
+                        # Snap via circular angular distance (e.g. -180 deg equals 180 deg)
+                        value = min(items, key=lambda i: abs(((i - value + 180) % 360) - 180))
+                dpg.set_value(dst, value)
+
+        if is_toggle:
+            if linked:
+                e_apo_activate_direction(aquire_config=True, force_reset=False)
+            else:
+                save_settings()
+
+    except Exception as e:
+        hf.log_with_timestamp(f"Error: {e}", log_type=2, exception=e)
 
 
 def e_apo_update_elev_list():
@@ -3903,10 +3959,11 @@ def e_apo_update_direction(aquire_config=False, brir_dict_new={}):
     except Exception as e:
         hf.log_with_timestamp(f"Error: {e}", log_type=2, exception=e)
 
-def e_apo_activate_direction_gui(sender=None, app_data=None):
+def e_apo_activate_direction_gui(sender=None, app_data=None, user_data=None):
     """ 
     GUI function to process updates to directions in E-APO config section
     """
+    e_apo_link_lr_callback(sender=sender, user_data=user_data)
     aquire_config=True 
     force_reset=False
     e_apo_activate_direction(aquire_config=aquire_config, force_reset=force_reset)

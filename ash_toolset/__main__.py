@@ -1333,7 +1333,17 @@ def main():
                                                 with dpg.group(horizontal=True):
                                                     dpg.add_text("Preamplification (dB):  ")
                                                     dpg.add_input_float(label=" ",format="%.1f", width=100,min_value=-100, max_value=20,min_clamped=True,max_clamped=True, tag='e_apo_gain_oa',default_value=loaded_values["e_apo_gain_oa"], callback=cb.e_apo_adjust_preamp)
-                                                    
+                                                    dpg.add_selectable(
+                                                        label=CN.EAPO_LINK_LR_LABELS[loaded_values["e_apo_link_lr"]],
+                                                        width=96, #96 to align with the width of the drop down arrow box above
+                                                        tag='e_apo_link_lr',
+                                                        default_value=loaded_values["e_apo_link_lr"],
+                                                        callback=cb.e_apo_link_lr_callback
+                                                    )
+                                                    with dpg.tooltip("e_apo_link_lr"):
+                                                        dpg.add_text("Link left/right channel pairs (L, SL, RL with R, SR, RR)")
+                                                        dpg.add_text("Azimuths are mirrored around 0° (e.g. L = -45° -> R = 45°)")
+                                                        dpg.add_text("Elevation, gain and mute are matched between the pair")
                                                         
                                                 
                                                 
