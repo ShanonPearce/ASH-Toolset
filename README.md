@@ -33,12 +33,15 @@ Binaural room impulse responses (BRIRs) are measurements that capture the spectr
 
 ASH Toolset can be used to generate and apply sets of BRIRs that can be customised to achieve a desired acoustic simulation over headphones. Distance, acoustic environment, listener, headphone type and room target response can be customised to the user's preference.
 
+Diffuse-field calibration method: ASH Toolset calculates its reference response by averaging the magnitude spectra in the dB domain across both ears and all azimuth measurements at each elevation, then averaging the resulting elevation responses with equal weighting. This produces a geometric-mean magnitude reference rather than an energy-based (power-averaged) diffuse-field reference. Equal weighting is used for simplicity, rather than spherical-area weighting.
+
 #### Headphone Correction Filters
 A significant source of spectral colouration impacting the quality of binaural simulations is the headphones used for binaural reproduction. A common design goal for headphone calibration is the diffuse-field target which minimises spectral colouration of stereo signals on headphones. Binaural measurements that have been diffuse-field calibrated will be compatible with these types of headphones. As the binaural responses produced by the toolset are diffuse-field calibrated (prior to applying room targets), headphones should also be diffuse-field equalised to ensure compatibility in terms of timbral quality. 
 
 Although diffuse-field calibrated headphones are common, differences in frequency responses across headphones are considerably large. Individual headphone equalisation is therefore recommended to compensate for the unique and undesired spectral colouration introduced by the listener's headphones.  
 
 ASH Toolset can be used to generate and apply Headphone Correction Filters (HpCFs) for a wide range of headphones. The filters can be used to equalise individual headphones to the diffuse-field target response and remove undesired spectral colouration introduced by the headphones.
+
 
 
 ---
