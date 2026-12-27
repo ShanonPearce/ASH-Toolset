@@ -739,6 +739,11 @@ def main():
         if key in loaded_values:
             loaded_values[key] = hf.validate_choice(loaded_values[key], valid_list)
 
+    # Ensure selected auto-gain option is valid for the selected audio channel config
+    loaded_values["e_apo_prevent_clip"] = CN.normalize_auto_gain_method(
+        loaded_values.get("e_apo_prevent_clip"), loaded_values.get("e_apo_audio_channels")
+    )
+
 
 
 
@@ -1327,13 +1332,24 @@ def main():
                                                         dpg.add_text("Refer to reference tables tab for comparison") 
                                                 with dpg.group(horizontal=True):
                                                     dpg.add_text("Auto-Adjust Preamp:   ")
-                                                    dpg.add_combo(CN.AUTO_GAIN_METHODS, label="", width=210, default_value = loaded_values["e_apo_prevent_clip"],  tag='e_apo_prevent_clip', callback=cb.e_apo_config_acquire_gui)
+                                                    dpg.add_combo(CN.auto_gain_methods_for_channels(loaded_values["e_apo_audio_channels"]), label="", width=210, default_value = loaded_values["e_apo_prevent_clip"],  tag='e_apo_prevent_clip', callback=cb.e_apo_config_acquire_gui)
                                                     with dpg.tooltip("e_apo_prevent_clip"):
-                                                        dpg.add_text("This will auto-adjust the preamp so that the peak gain is at 0dB for 2.0 inputs")
+                                                        dpg.add_text("Auto-adjusts preamplification so the estimated peak gain is 0 dB for the selected channel configuration.")
+                                                        dpg.add_text("Options are shown only when the selected Audio Channels configuration supports them.")
                                                 with dpg.group(horizontal=True):
                                                     dpg.add_text("Preamplification (dB):  ")
                                                     dpg.add_input_float(label=" ",format="%.1f", width=100,min_value=-100, max_value=20,min_clamped=True,max_clamped=True, tag='e_apo_gain_oa',default_value=loaded_values["e_apo_gain_oa"], callback=cb.e_apo_adjust_preamp)
-                                                    
+                                                    dpg.add_selectable(
+                                                        label=CN.EAPO_LINK_LR_LABELS[loaded_values["e_apo_link_lr"]],
+                                                        width=96, #96 to align with the width of the drop down arrow box above
+                                                        tag='e_apo_link_lr',
+                                                        default_value=loaded_values["e_apo_link_lr"],
+                                                        callback=cb.e_apo_link_lr_callback
+                                                    )
+                                                    with dpg.tooltip("e_apo_link_lr"):
+                                                        dpg.add_text("Link left/right channel pairs (L, SL, RL with R, SR, RR)")
+                                                        dpg.add_text("Azimuths are mirrored around 0° (e.g. L = -45° -> R = 45°)")
+                                                        dpg.add_text("Elevation, gain and mute are matched between the pair")
                                                         
                                                 
                                                 

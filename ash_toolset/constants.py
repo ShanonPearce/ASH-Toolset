@@ -1029,9 +1029,41 @@ PRESET_16CH_LABELS = [
 ################ Equalizer APO constants
 #
 #
-AUDIO_CHANNELS = ['2.0 Stereo','2.0 Stereo Upmix to 7.1','5.1 Surround','7.1 Surround','7.1 Downmix to Stereo']
-UPMIXING_METHODS = ['A: Channel Duplication','B: Duplication + Separation']#['Method A','Method B']
-AUTO_GAIN_METHODS = ['Disabled','Prevent All Clipping','Prevent Low-Frequency Clipping','Prevent Mid-Frequency Clipping'] #['Disabled','Prevent Clipping','Align Low Frequencies','Align Mid Frequencies']
+AUDIO_CHANNELS = ['2.0 Stereo', '2.0 Stereo Upmix to 7.1', '5.1 Surround', '7.1 Surround', '7.1 Downmix to Stereo']
+UPMIXING_METHODS = ['A: Channel Duplication', 'B: Duplication + Separation']  # ['Method A','Method B']
+AUTO_GAIN_METHODS = [
+    'Disabled',
+    'Prevent All Clipping (2.0)',
+    'Prevent All Clipping (5.1)',
+    'Prevent All Clipping (7.1)',
+    'Prevent Low-Frequency Clipping',
+    'Prevent Mid-Frequency Clipping',
+]  # ['Disabled','Prevent Clipping','Align Low Frequencies','Align Mid Frequencies']
+AUTO_GAIN_DISABLED = AUTO_GAIN_METHODS[0]
+AUTO_GAIN_CLIP_2_0 = AUTO_GAIN_METHODS[1]
+AUTO_GAIN_CLIP_5_1 = AUTO_GAIN_METHODS[2]
+AUTO_GAIN_CLIP_7_1 = AUTO_GAIN_METHODS[3]
+AUTO_GAIN_LOW_FREQ = AUTO_GAIN_METHODS[4]
+AUTO_GAIN_MID_FREQ = AUTO_GAIN_METHODS[5]
+AUTO_GAIN_CLIP_OPTIONS = {AUTO_GAIN_CLIP_2_0, AUTO_GAIN_CLIP_5_1, AUTO_GAIN_CLIP_7_1}
+
+
+def auto_gain_methods_for_channels(audio_channels):
+    """Return Auto-Adjust Preamp options valid for the selected audio channel config."""
+    methods = [AUTO_GAIN_DISABLED, AUTO_GAIN_CLIP_2_0]
+    if audio_channels in ('5.1 Surround', '7.1 Surround', '7.1 Downmix to Stereo', '2.0 Stereo Upmix to 7.1'):
+        methods.append(AUTO_GAIN_CLIP_5_1)
+    if audio_channels in ('7.1 Surround', '7.1 Downmix to Stereo', '2.0 Stereo Upmix to 7.1'):
+        methods.append(AUTO_GAIN_CLIP_7_1)
+    methods.extend([AUTO_GAIN_LOW_FREQ, AUTO_GAIN_MID_FREQ])
+    return methods
+
+def normalize_auto_gain_method(prevent_clip, audio_channels):
+    """Return an auto-gain option valid for the selected channel config."""
+    allowed = auto_gain_methods_for_channels(audio_channels)
+    if prevent_clip in allowed:
+        return prevent_clip
+    return AUTO_GAIN_CLIP_2_0 if AUTO_GAIN_CLIP_2_0 in allowed else AUTO_GAIN_DISABLED
 EAPO_MUTE_GAIN=-80.0#custom gain level used to mute but not disable processing
 
 ################ Spatial Dataset and Resolution Definitions
@@ -1065,6 +1097,14 @@ AZ_ANGLES_ALL_WAV_CIRC = sorted({to_circular(a) for a in AZ_ANGLES_ALL_WAV})#con
 AZIM_EXTRA_RANGE_CIRC = {25,30,35,335,330,325}#set of commonly used azimuths to always include in reduced export, in circular numbering
 # 2026-12-18: Keep the reference table explicit that MHR has no WAV azimuth list.
 AZ_ANGLES_ALL_WAV_GUI = [str(sorted(AZ_ANGLES_ALL_WAV)), str(sorted(AZ_ANGLES_ALL_WAV)), '-180 to 180 degrees in 5 degree steps.', "N/A (SOFA only)"]
+
+# E-APO linked L/R channel pairs (azimuths mirrored around 0 deg, other settings matched)
+EAPO_LR_CHANNEL_PAIRS = (("fl", "fr"), ("sl", "sr"), ("rl", "rr"))
+EAPO_LR_PARTNER = {
+    ch: partner for pair in EAPO_LR_CHANNEL_PAIRS for ch, partner in (pair, pair[::-1])
+}
+EAPO_LINKED_FIELDS = ("az_angle", "elev_angle", "gain", "mute")
+EAPO_LINK_LR_LABELS = {False: "Link L/R: OFF", True: "Link L/R: ON"}
 #
 #constants for spatial resolutions
 # 2026-12-18: Include MHR as an export-only layout; E-APO remains limited to Low/Medium.
@@ -1521,6 +1561,7 @@ DEFAULTS = {
     "e_apo_elev_angle": 0,
     "e_apo_autoapply_hpcf": False,
     "e_apo_prevent_clip": AUTO_GAIN_METHODS[1],
+    "e_apo_link_lr": True,
     # === E-APO Per-Channel Config ===
     "e_apo_az_angle_fl": -30,
     "e_apo_az_angle_fr": 30,

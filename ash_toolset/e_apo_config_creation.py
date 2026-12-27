@@ -698,9 +698,9 @@ def est_peak_gain_from_dir(
                         brir_acc_r[:fir_len] += brir_data[:fir_len,1] * gains_mag[ch_key]
 
             # --- Determine frequency range ---
-            if freq_mode == CN.AUTO_GAIN_METHODS[2]:
+            if freq_mode == CN.AUTO_GAIN_LOW_FREQ:
                 min_f, max_f = 10, 120
-            elif freq_mode == CN.AUTO_GAIN_METHODS[3]:
+            elif freq_mode == CN.AUTO_GAIN_MID_FREQ:
                 min_f, max_f = 800, 1200
             else:
                 min_f, max_f = 10, 19000
